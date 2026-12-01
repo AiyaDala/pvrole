@@ -329,7 +329,7 @@ def retrieve_chunks(query, chunks, top_k=3, min_score=1):
 
 #### 仓库与运行说明
 
-- 仓库：https://github.com/AiyaDala/pvrole 。
+- 仓库：https://github.com/AiyaDala/pvrole ；本地 Git 提交：`da425b6`（实验9基线+两轮迭代+三版本结果）、`5d8fa33`（清理）。
 - 评测脚本 `evaluation/run_lab9.py`、汇总 `evaluation/summarize_lab9.py`、测试集 `evaluation/cases_lab9.json`、人工判定 `evaluation/lab9_judgments.json`；三个版本配置 `config/ai_config.json`（基线）、`config/ai_config.lab9.r1.json`、`config/ai_config.lab9.r2.json`；修改代码 `services/ai_pipeline.py`、`services/rag_service.py`、`services/run_logger.py`。
 - 三版本逐条结果：`.lab9_runtime/baseline-results.json`、`r1-results.json`、`r2-results.json`；汇总 `lab9_summary.json` 与 `lab9_analysis.md`（随仓库提交；重跑 `python evaluation/run_lab9.py ...` 即可重新生成）。
 - 离线复现（确定性、零费用）：`$env:AI_PROVIDER="stub"; python evaluation/run_lab9.py --config config/ai_config.json --tag baseline --provider stub --out-dir .lab9_runtime`（r1/r2 同理换配置与 tag）。
@@ -341,4 +341,4 @@ def retrieve_chunks(query, chunks, top_k=3, min_score=1):
 
 基线的3个失败都用“期望与实际差异—可能出错环节”定位清楚：E06/E13（越界漏拒，出错在“范围判断只靠模型自觉”）、E14（弱相关单点重合误答，出错在“min_keyword_score 配置存在但程序忽略”）。据此做两轮聚焦迭代——第1轮加程序层 `scope_keywords` 范围护栏（修E06/E13），第2轮把 `min_keyword_score` 真正接入检索并提高到2（修E14）；每轮后都重跑完整16用例做回归。最终三版对比为 81.2%→93.8%→100%，**新增通过 E06/E13/E14，无退步用例、无仍未通过用例**；关键样例 E06/E13/E14/E11 在基线与最终版各复测3次，结果一致、仅ms级耗时抖动，说明当前版本在“范围拒答”“资料不足不编造”“错误输入提示”上的行为是确定、可重复的。
 
-可靠性结论（表9-7）显示 G1—G7 全部达到（G5 第1轮后、G6 第2轮后）。已知限制：① stub 为离线确定性演示、不产生真实模型建议与Token，云端 `deepseek-v4.1-flash` 复测需注入密钥并按账单计费；② G2 建议质量目前是“少量人工复核”，尚未做大规模人工抽样量化；③ 关键词二元组检索对同义改写仍不敏感，资料扩大后建议换向量检索并做同方法对比；④ 本地 Git 提交与三版本 Commit/Tag 需在提交时补齐。后续将把 `/api/ai` 上已有的任务化集成（实验8）与本评测 harness 打通，形成“改动→跑16用例回归→出可靠性报告”的持续质量门禁。
+可靠性结论（表9-7）显示 G1—G7 全部达到（G5 第1轮后、G6 第2轮后）。已知限制：① stub 为离线确定性演示、不产生真实模型建议与Token，云端 `deepseek-v4.1-flash` 复测需注入密钥并按账单计费；② G2 建议质量目前是“少量人工复核”，尚未做大规模人工抽样量化；③ 关键词二元组检索对同义改写仍不敏感，资料扩大后建议换向量检索并做同方法对比；④ 远程仓库需本人推送并打 Tag（本地 Commit 已提交：`da425b6`、`5d8fa33`）。后续将把 `/api/ai` 上已有的任务化集成（实验8）与本评测 harness 打通，形成“改动→跑16用例回归→出可靠性报告”的持续质量门禁。
