@@ -9,6 +9,7 @@ start_cloud.cmd
 # 实验9运行时评测产物：Trace/日志/临时数据库不提交；三版本结果JSON与汇总(见 .lab9_runtime/*-results.json、lab9_summary.json、lab9_analysis.md)保留提交
 .lab9_runtime/traces/
 .lab9_runtime/stability/traces/
+.lab9_runtime/traces-test/
 .lab9_runtime/*.log
 .lab9_runtime/*.db
 .lab9_runtime/_*
