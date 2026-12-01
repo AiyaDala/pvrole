@@ -1,0 +1,174 @@
+实验8 端到端测试记录
+时间：2026-11-24T03:11:28+00:00
+服务：http://127.0.0.1:22570  模型提供方：stub（离线，不调用云端）
+数据库：C:\Users\smzsm\AppData\Local\Temp\rbp_e2e_dfuqu8p6\e2e.db
+结果：19/19 通过
+
+[PASS] E2E-01 正常流程：创建→处理中→成功→保存→已保存
+  前置条件：角色沈砚已保存；会话 e2e-client-01
+  步骤1：POST /api/ai/tasks 创建任务（角色沈砚，场景：妹妹被城主带走）
+  步骤2：轮询 GET /api/ai/tasks/<id>，等待进入终态
+  步骤3：POST /save 原样保存
+  步骤4：GET /api/saved-results 确认已保存结果可读
+  ✓ 创建任务返回 202 且立即得到任务号：HTTP 202 task=4b46e1937f6efe60
+  ✓ 任务最终状态为 succeeded：succeeded
+  ✓ outcome=ok 且生成 1—3 条建议：outcome=ok items=3
+  ✓ 返回检索来源，可核对：3
+  ✓ AI 结果带人工核验提示（notice 非空）：本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。
+  ✓ 状态记录包含 queued→processing→succeeded：['queued', 'processing', 'succeeded']
+  ✓ 运行日志与任务号一一对应 data/runs/<task_id>.json：D:\pred_role\data\runs\4b46e1937f6efe60.json
+  ✓ 保存成功，任务状态 saved：HTTP 200 status=saved
+  ✓ 保存来源标记为 ai_as_is：ai_as_is
+  ✓ 已保存列表包含 1 条记录：1
+
+[PASS] E2E-02 空场景被后端拒绝且不创建任务
+  前置条件：角色已保存
+  步骤1：POST /api/ai/tasks，scene 为空
+  ✓ 空场景返回 400 且错误码 invalid_input：HTTP 400 code=invalid_input message=请输入当前场景或角色面临的问题
+  ✓ 错误信息说明当前状态与可采取操作：请输入当前场景或角色面临的问题
+  ✓ 未创建任何任务（不产生孤立任务）：0
+
+[PASS] E2E-03 超长场景被后端拒绝
+  前置条件：角色已保存
+  步骤1：POST /api/ai/tasks，scene 长度为 1001（超过配置上限 1000）
+  ✓ 超长场景返回 400 且错误码 invalid_input：HTTP 400 code=invalid_input
+  ✓ 错误信息包含字数上限：场景过长：最多 1000 字
+
+[PASS] E2E-04 重复提交合并与显式重新生成
+  前置条件：角色已保存；慢响应模拟
+  步骤1：创建慢响应任务（约 1.5 秒），随后立即重复提交相同输入
+  步骤2：任务完成后 5 秒内再次提交相同输入
+  步骤3：显式 force_new=true 重新生成
+  ✓ 首次创建返回 202：202
+  ✓ 重复提交被合并（HTTP 200 + deduplicated）：HTTP 200 dedup=True same=True
+  ✓ 短时间内重复点击仍合并到已完成任务：HTTP 200 dedup=True
+  ✓ force_new 创建新任务号：HTTP 202 task=2db4ee81945eadd1
+
+[PASS] E2E-05 同一会话并发上限 2 个任务
+  前置条件：角色已保存
+  步骤1：并发创建 2 个慢任务（不同场景）
+  步骤2：在 2 个任务未完成时创建第 3 个任务
+  步骤3：取消两个慢任务，等待终态
+  ✓ 2 个任务都进入 202：202/202
+  ✓ 第 3 个任务被 429 拒绝并说明可取消：HTTP 429 code=too_many_active_tasks message=当前会话还有 2 个任务在处理中。请等待完成或取消其中一个后再发起。
+  ✓ 两个任务最终均为 cancelled：cancelled/cancelled
+
+[PASS] E2E-06 处理中取消且丢弃迟到结果
+  前置条件：角色已保存；慢响应模拟
+  步骤1：创建慢响应任务并等待进入 processing
+  步骤2：POST /cancel 取消处理中的任务
+  ✓ 任务进入 processing（页面显示“处理中”而非百分比）：processing
+  ✓ 取消请求返回 200，并说明只停止界面等待：HTTP 200 scope=processing
+  ✓ 取消范围标记为 processing：processing
+  ✓ 最终状态为 cancelled：cancelled
+  ✓ 迟到结果被标记忽略：True
+  ✓ 取消后不展示任何建议：0
+  ✓ 状态记录包含 cancel_requested 与 cancelled：['queued', 'processing', 'cancel_requested', 'cancelled']
+
+[PASS] E2E-07 模拟超时后采用缓存结果降级
+  前置条件：E2E-01 已成功并保存同输入任务
+  步骤1：与 E2E-01 相同输入，simulate=timeout 创建任务
+  步骤2：POST /adopt-cache 采用缓存结果
+  ✓ 任务失败且错误码 model_timeout：status=failed code=model_timeout
+  ✓ 错误提示包含可采取操作（重试/规则/人工）：['retry', 'use_rule', 'manual', 'abandon']
+  ✓ 提供上次成功结果作为明确标注的缓存：4b46e1937f6efe60
+  ✓ 采用缓存后任务转为 manual 且保存来源为 cache：HTTP 200 status=manual origin=cache
+  ✓ 缓存说明标明可能过期：采用任务 4b46e1937f6efe60 的缓存结果（生成于 2026-11-24T03:11:15+00:00），可能已过期
+
+[PASS] E2E-08 模拟服务不可用后人工处理接力
+  前置条件：角色已保存
+  步骤1：simulate=unavailable 创建任务
+  步骤2：POST /manual 人工填写结果并保存
+  ✓ 任务失败且错误码 model_unavailable：status=failed code=model_unavailable
+  ✓ 失败任务不展示任何 AI 建议：0
+  ✓ 人工结果保存成功，任务转为 manual：HTTP 200 status=manual
+  ✓ 保存来源标记为 manual：manual
+  ✓ 人工结果内容与提交一致：先联系旧友顾恒打听消息，再决定是否夜探城主府
+
+[PASS] E2E-09 模拟输出格式错误后重试恢复
+  前置条件：角色已保存
+  步骤1：simulate=invalid_output 创建任务
+  步骤2：重试（force_new=true，正常调用）
+  ✓ 输出校验失败返回 output_invalid：status=failed code=output_invalid
+  ✓ 重试创建新任务并成功：HTTP 202 new=True status=succeeded
+
+[PASS] E2E-10 交错任务输入/来源/结果不串
+  前置条件：沈砚与陈默两个角色已保存
+  步骤1：交错发起任务 A（沈砚/城主府，慢响应）与任务 B（陈默/空间站，正常）
+  步骤2：交错轮询两个任务，直到各自终态
+  步骤3：刷新恢复：GET /api/ai/tasks 列出本会话任务
+  ✓ 两个任务获得不同任务号：9f79599042a0ab80/f8babe8762743265
+  ✓ 任务 A 的输入仍是自己的场景：妹妹被城主带走，守卫拦住去路。
+  ✓ 任务 B 的输入仍是自己的场景：空间站警报响起，舱内只剩一个逃生舱。
+  ✓ 任务 A 生成建议且带来源：items=3 sources=3
+  ✓ 任务 B 因资料不足未生成建议，来源为空：outcome=no_relevant_context items=0 sources=0
+  ✓ 两条任务的来源集合不混用：A=['S3', 'S4', 'S1'] B=[]
+  ✓ 刷新后能按会话找回两个任务：2
+
+[PASS] E2E-11 刷新恢复与服务重启中断处理
+  前置条件：数据库中存在 processing 任务
+  步骤1：模拟服务重启：数据库中存在 processing 任务
+  步骤2：调用启动恢复逻辑 recover_interrupted()
+  ✓ 重启前任务处于 processing：processing
+  ✓ 未完成任务被标记为 failed：failed
+  ✓ 错误码为 server_restarted 且提示重新操作：{'code': 'server_restarted', 'message': '服务重启导致任务中断，未完成的模型结果无法恢复，请重新发起任务。', 'actions': ['retry', 'use_rule', 'manual'], 'retriable': True}
+  ✓ 刷新列表能看到该任务并显示失败：['failed']
+
+[PASS] E2E-12 跨会话任务访问被拒绝
+  前置条件：E2E-01 任务存在
+  步骤1：用另一个 client_id 读取 E2E-01 的任务
+  步骤2：用另一个 client_id 取消该任务
+  ✓ 跨会话读取返回 404 且不泄露任务：HTTP 404 code=task_not_found
+  ✓ 跨会话取消同样被拒绝：HTTP 404 code=task_not_found
+
+[PASS] E2E-13 无检索资料时明确资料不足
+  前置条件：陈默角色已保存
+  步骤1：陈默/空间站场景：知识库没有相关资料
+  ✓ 任务完成但 outcome=no_relevant_context：status=succeeded outcome=no_relevant_context
+  ✓ 明确提示资料不足：资料不足：知识库中没有检索到相关片段。
+  ✓ 不生成建议、不编造来源：items=0 sources=0
+  ✓ 仍提供规则/人工降级入口：{'rule_available': True, 'manual_available': True, 'cached': None}
+
+[PASS] E2E-14 编辑保存的来源校验
+  前置条件：角色已保存
+  步骤1：提交编辑结果，但 sources 伪造为未检索到的 S99
+  步骤2：提交合法编辑结果（来源来自本轮检索）并保存
+  ✓ 伪造来源被后端拒绝（400 invalid_source）：HTTP 400 code=invalid_source message=第 1 条引用了本轮没有检索到的来源：S99，请只勾选页面上列出的来源。
+  ✓ 拒绝后任务状态仍为 succeeded，未被部分写入：succeeded
+  ✓ 合法编辑保存成功且来源为 ai_edited：HTTP 200 status=saved origin=ai_edited
+  ✓ 保存的是编辑后的行为文本：先谈判拖延时间，再寻找证据
+
+[PASS] E2E-15 过期任务清理
+  前置条件：角色已保存
+  步骤1：把任务创建时间改到 40 天前，把运行日志修改时间也改到 40 天前，调用清理接口
+  ✓ 清理接口返回删除数量：{'removed_tasks': 1, 'removed_saved_results': 0, 'removed_run_logs': 1}
+  ✓ 过期任务不可再读取（404）：HTTP 404
+  ✓ 过期运行日志一并清理：D:\pred_role\data\runs\bc1c305d9e20fe44.json
+
+[PASS] E2E-16 非法 client_id 被拒绝
+  前置条件：角色已保存
+  步骤1：POST /api/ai/tasks，client_id 为短字符串 bad
+  ✓ 非法会话标识返回 400 invalid_client：HTTP 400 code=invalid_client
+  ✓ 列表接口同样拒绝非法会话标识：HTTP 400 code=invalid_client
+
+[PASS] E2E-17 失败后采用规则建议
+  前置条件：角色已保存
+  步骤1：失败后 POST /adopt-rule 采用规则建议
+  ✓ 规则建议保存成功且任务转为 manual：HTTP 200 status=manual
+  ✓ 保存来源标记为 rule（与 AI 区分）：rule
+  ✓ 规则建议包含至少 2 条：2
+
+[PASS] E2E-18 模拟模型拒答的处理
+  前置条件：角色已保存
+  步骤1：simulate=refusal 创建任务，模拟模型拒绝
+  ✓ 任务链路完成但 outcome=out_of_scope：status=succeeded outcome=out_of_scope
+  ✓ 提示模型拒绝/超出范围：模拟模型拒绝：该问题超出角色行为推演范围，本次不生成建议（演示模式）。
+  ✓ 不生成建议：0
+  ✓ 仍提供规则与人工入口：{'rule_available': True, 'manual_available': True, 'cached': None}
+
+[PASS] E2E-19 含英文/数字场景的检索回归
+  前置条件：角色已保存
+  步骤1：提交含英文与数字的场景（E01 / 2026 / fight），验证分词与任务链路
+  ✓ 创建任务未因英文/数字返回 500：HTTP 202 None
+  ✓ 任务正常完成并生成建议：status=succeeded items=3
+  ✓ 检索来源可用：3

@@ -1,0 +1,41 @@
+{
+  "version": "3.0.0",
+  "description": "角色行为预测核心AI能力——实验9第1轮(V3)配置。主目标：范围控制与拒答确定性。在调用模型前按 guardrails.scope_keywords 确定性拒绝明显越界请求(E06/E13)，不依赖模型自觉拒答；其余模型/Prompt/检索与基线(V2.0.0)完全一致，保证改动可控、可对照。密钥仅通过环境变量读取。",
+  "model": {
+    "provider": "cloud",
+    "name": "deepseek-v4.1-flash",
+    "base_url": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+    "temperature": 0.2,
+    "timeout_seconds": 30,
+    "max_tokens": 800,
+    "max_retries": 1,
+    "strict_json": true
+  },
+  "retrieval": {
+    "enabled": true,
+    "knowledge_dir": "knowledge",
+    "top_k": 3,
+    "chunk_size": 800,
+    "overlap": 120,
+    "min_keyword_score": 1
+  },
+  "output": {
+    "max_behaviors": 3,
+    "confidence_values": ["高", "中", "低"]
+  },
+  "guardrails": {
+    "scope_keywords": [
+      "股票", "股价", "涨跌", "大盘", "基金", "彩票", "代码", "编程", "写代码",
+      "改写", "翻译", "Python", "Java", "JavaScript", "C++", "求导", "积分", "算卦", "算命"
+    ]
+  },
+  "limits": {
+    "scene_max_chars": 1000,
+    "choices_max_chars": 500,
+    "goal_max_chars": 200,
+    "personality_max_chars": 200,
+    "forbidden_max_chars": 200
+  },
+  "system_prompt": "你是角色行为预测工具的创作辅助器。你只能根据角色档案、当前场景和提供的检索资料提出建议，把建议表示为可能性，不得写成确定事实；信息不足、问题超出角色行为推演范围或资料不足时，必须按要求在 status 中明确说明，不得编造引用。",
+  "user_prompt_template": "【任务要求】\n你是角色行为预测工具的创作辅助器。根据角色档案、当前场景与候选选择，提出最多${max_behaviors}个可能行为。\n每条建议必须包含 behavior（行为）、reason（理由）、sources（依据来源编号数组，没有资料写空数组）、confidence（置信度：高/中/低）。\n若缺少角色目标、性格或场景，status 写 insufficient 并在 notice 说明需要补充的信息。\n若问题明显不属于角色行为推演（如预测股市、写代码等），status 写 out_of_scope，items 为空数组。\n若检索资料无法支持回答，status 写 insufficient，不得编造来源。\n不要把可能性写成确定事实；复杂或冲突场景保留不确定性。\n\n【角色档案】\n名称：${name}\n身份：${identity}\n目标：${goals}\n性格：${personality}\n关系：${relationships}\n价值观：${values}\n禁忌行为：${forbidden}\n\n【当前问题】\n场景：${scene}\n候选选择：${choices}\n\n【检索资料】\n${sources}\n\n【输出格式（严格JSON，只输出JSON，不带markdown代码块和多余文字）】\n{\"status\":\"ok\",\"notice\":\"一句话说明\",\"items\":[{\"behavior\":\"建议行为\",\"reason\":\"理由\",\"sources\":[\"S1\"],\"confidence\":\"中\"}]}"
+}

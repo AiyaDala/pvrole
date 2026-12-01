@@ -1,0 +1,15 @@
+{
+  "run_id": "8f2660081bb1",
+  "status": "invalid_input",
+  "message": "请输入当前场景或角色面临的问题",
+  "config_version": "2.0.0",
+  "provider": "mock",
+  "model_name": "deepseek-v4.1-flash",
+  "temperature": 0.2,
+  "simulate": "",
+  "retrieved": [],
+  "prompt": "",
+  "raw_answer": "",
+  "usage": {},
+  "parsed": null
+}

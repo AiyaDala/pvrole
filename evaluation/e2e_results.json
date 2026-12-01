@@ -1,0 +1,977 @@
+{
+  "generated_at": "2026-11-24T03:11:28+00:00",
+  "base_url": "http://127.0.0.1:22570",
+  "provider": "stub",
+  "database": "C:\\Users\\smzsm\\AppData\\Local\\Temp\\rbp_e2e_dfuqu8p6\\e2e.db",
+  "model_config": "config/ai_config.json",
+  "integration_config": "config/integration.json",
+  "total": 19,
+  "passed": 19,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "E2E-01",
+      "title": "正常流程：创建→处理中→成功→保存→已保存",
+      "precondition": "角色沈砚已保存；会话 e2e-client-01",
+      "steps": [
+        "POST /api/ai/tasks 创建任务（角色沈砚，场景：妹妹被城主带走）",
+        "轮询 GET /api/ai/tasks/<id>，等待进入终态",
+        "POST /save 原样保存",
+        "GET /api/saved-results 确认已保存结果可读"
+      ],
+      "expected": [
+        "创建任务返回 202 且立即得到任务号",
+        "任务最终状态为 succeeded",
+        "outcome=ok 且生成 1—3 条建议",
+        "返回检索来源，可核对",
+        "AI 结果带人工核验提示（notice 非空）",
+        "状态记录包含 queued→processing→succeeded",
+        "运行日志与任务号一一对应 data/runs/<task_id>.json",
+        "保存成功，任务状态 saved",
+        "保存来源标记为 ai_as_is",
+        "已保存列表包含 1 条记录"
+      ],
+      "actual": [
+        "HTTP 202 task=4b46e1937f6efe60",
+        "succeeded",
+        "outcome=ok items=3",
+        3,
+        "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+        [
+          "queued",
+          "processing",
+          "succeeded"
+        ],
+        "D:\\pred_role\\data\\runs\\4b46e1937f6efe60.json",
+        "HTTP 200 status=saved",
+        "ai_as_is",
+        1
+      ],
+      "checks": [
+        {
+          "label": "创建任务返回 202 且立即得到任务号",
+          "passed": true,
+          "actual": "HTTP 202 task=4b46e1937f6efe60"
+        },
+        {
+          "label": "任务最终状态为 succeeded",
+          "passed": true,
+          "actual": "succeeded"
+        },
+        {
+          "label": "outcome=ok 且生成 1—3 条建议",
+          "passed": true,
+          "actual": "outcome=ok items=3"
+        },
+        {
+          "label": "返回检索来源，可核对",
+          "passed": true,
+          "actual": 3
+        },
+        {
+          "label": "AI 结果带人工核验提示（notice 非空）",
+          "passed": true,
+          "actual": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+        },
+        {
+          "label": "状态记录包含 queued→processing→succeeded",
+          "passed": true,
+          "actual": [
+            "queued",
+            "processing",
+            "succeeded"
+          ]
+        },
+        {
+          "label": "运行日志与任务号一一对应 data/runs/<task_id>.json",
+          "passed": true,
+          "actual": "D:\\pred_role\\data\\runs\\4b46e1937f6efe60.json"
+        },
+        {
+          "label": "保存成功，任务状态 saved",
+          "passed": true,
+          "actual": "HTTP 200 status=saved"
+        },
+        {
+          "label": "保存来源标记为 ai_as_is",
+          "passed": true,
+          "actual": "ai_as_is"
+        },
+        {
+          "label": "已保存列表包含 1 条记录",
+          "passed": true,
+          "actual": 1
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {
+        "task_id": "4b46e1937f6efe60",
+        "saved_id": 1,
+        "saved_count": 1
+      }
+    },
+    {
+      "id": "E2E-02",
+      "title": "空场景被后端拒绝且不创建任务",
+      "precondition": "角色已保存",
+      "steps": [
+        "POST /api/ai/tasks，scene 为空"
+      ],
+      "expected": [
+        "空场景返回 400 且错误码 invalid_input",
+        "错误信息说明当前状态与可采取操作",
+        "未创建任何任务（不产生孤立任务）"
+      ],
+      "actual": [
+        "HTTP 400 code=invalid_input message=请输入当前场景或角色面临的问题",
+        "请输入当前场景或角色面临的问题",
+        0
+      ],
+      "checks": [
+        {
+          "label": "空场景返回 400 且错误码 invalid_input",
+          "passed": true,
+          "actual": "HTTP 400 code=invalid_input message=请输入当前场景或角色面临的问题"
+        },
+        {
+          "label": "错误信息说明当前状态与可采取操作",
+          "passed": true,
+          "actual": "请输入当前场景或角色面临的问题"
+        },
+        {
+          "label": "未创建任何任务（不产生孤立任务）",
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-03",
+      "title": "超长场景被后端拒绝",
+      "precondition": "角色已保存",
+      "steps": [
+        "POST /api/ai/tasks，scene 长度为 1001（超过配置上限 1000）"
+      ],
+      "expected": [
+        "超长场景返回 400 且错误码 invalid_input",
+        "错误信息包含字数上限"
+      ],
+      "actual": [
+        "HTTP 400 code=invalid_input",
+        "场景过长：最多 1000 字"
+      ],
+      "checks": [
+        {
+          "label": "超长场景返回 400 且错误码 invalid_input",
+          "passed": true,
+          "actual": "HTTP 400 code=invalid_input"
+        },
+        {
+          "label": "错误信息包含字数上限",
+          "passed": true,
+          "actual": "场景过长：最多 1000 字"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-04",
+      "title": "重复提交合并与显式重新生成",
+      "precondition": "角色已保存；慢响应模拟",
+      "steps": [
+        "创建慢响应任务（约 1.5 秒），随后立即重复提交相同输入",
+        "任务完成后 5 秒内再次提交相同输入",
+        "显式 force_new=true 重新生成"
+      ],
+      "expected": [
+        "首次创建返回 202",
+        "重复提交被合并（HTTP 200 + deduplicated）",
+        "短时间内重复点击仍合并到已完成任务",
+        "force_new 创建新任务号"
+      ],
+      "actual": [
+        202,
+        "HTTP 200 dedup=True same=True",
+        "HTTP 200 dedup=True",
+        "HTTP 202 task=2db4ee81945eadd1"
+      ],
+      "checks": [
+        {
+          "label": "首次创建返回 202",
+          "passed": true,
+          "actual": 202
+        },
+        {
+          "label": "重复提交被合并（HTTP 200 + deduplicated）",
+          "passed": true,
+          "actual": "HTTP 200 dedup=True same=True"
+        },
+        {
+          "label": "短时间内重复点击仍合并到已完成任务",
+          "passed": true,
+          "actual": "HTTP 200 dedup=True"
+        },
+        {
+          "label": "force_new 创建新任务号",
+          "passed": true,
+          "actual": "HTTP 202 task=2db4ee81945eadd1"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {
+        "first_task": "0989d0b42af4af64",
+        "force_new_task": "2db4ee81945eadd1"
+      }
+    },
+    {
+      "id": "E2E-05",
+      "title": "同一会话并发上限 2 个任务",
+      "precondition": "角色已保存",
+      "steps": [
+        "并发创建 2 个慢任务（不同场景）",
+        "在 2 个任务未完成时创建第 3 个任务",
+        "取消两个慢任务，等待终态"
+      ],
+      "expected": [
+        "2 个任务都进入 202",
+        "第 3 个任务被 429 拒绝并说明可取消",
+        "两个任务最终均为 cancelled"
+      ],
+      "actual": [
+        "202/202",
+        "HTTP 429 code=too_many_active_tasks message=当前会话还有 2 个任务在处理中。请等待完成或取消其中一个后再发起。",
+        "cancelled/cancelled"
+      ],
+      "checks": [
+        {
+          "label": "2 个任务都进入 202",
+          "passed": true,
+          "actual": "202/202"
+        },
+        {
+          "label": "第 3 个任务被 429 拒绝并说明可取消",
+          "passed": true,
+          "actual": "HTTP 429 code=too_many_active_tasks message=当前会话还有 2 个任务在处理中。请等待完成或取消其中一个后再发起。"
+        },
+        {
+          "label": "两个任务最终均为 cancelled",
+          "passed": true,
+          "actual": "cancelled/cancelled"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-06",
+      "title": "处理中取消且丢弃迟到结果",
+      "precondition": "角色已保存；慢响应模拟",
+      "steps": [
+        "创建慢响应任务并等待进入 processing",
+        "POST /cancel 取消处理中的任务"
+      ],
+      "expected": [
+        "任务进入 processing（页面显示“处理中”而非百分比）",
+        "取消请求返回 200，并说明只停止界面等待",
+        "取消范围标记为 processing",
+        "最终状态为 cancelled",
+        "迟到结果被标记忽略",
+        "取消后不展示任何建议",
+        "状态记录包含 cancel_requested 与 cancelled"
+      ],
+      "actual": [
+        "processing",
+        "HTTP 200 scope=processing",
+        "processing",
+        "cancelled",
+        true,
+        0,
+        [
+          "queued",
+          "processing",
+          "cancel_requested",
+          "cancelled"
+        ]
+      ],
+      "checks": [
+        {
+          "label": "任务进入 processing（页面显示“处理中”而非百分比）",
+          "passed": true,
+          "actual": "processing"
+        },
+        {
+          "label": "取消请求返回 200，并说明只停止界面等待",
+          "passed": true,
+          "actual": "HTTP 200 scope=processing"
+        },
+        {
+          "label": "取消范围标记为 processing",
+          "passed": true,
+          "actual": "processing"
+        },
+        {
+          "label": "最终状态为 cancelled",
+          "passed": true,
+          "actual": "cancelled"
+        },
+        {
+          "label": "迟到结果被标记忽略",
+          "passed": true,
+          "actual": true
+        },
+        {
+          "label": "取消后不展示任何建议",
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "label": "状态记录包含 cancel_requested 与 cancelled",
+          "passed": true,
+          "actual": [
+            "queued",
+            "processing",
+            "cancel_requested",
+            "cancelled"
+          ]
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-07",
+      "title": "模拟超时后采用缓存结果降级",
+      "precondition": "E2E-01 已成功并保存同输入任务",
+      "steps": [
+        "与 E2E-01 相同输入，simulate=timeout 创建任务",
+        "POST /adopt-cache 采用缓存结果"
+      ],
+      "expected": [
+        "任务失败且错误码 model_timeout",
+        "错误提示包含可采取操作（重试/规则/人工）",
+        "提供上次成功结果作为明确标注的缓存",
+        "采用缓存后任务转为 manual 且保存来源为 cache",
+        "缓存说明标明可能过期"
+      ],
+      "actual": [
+        "status=failed code=model_timeout",
+        [
+          "retry",
+          "use_rule",
+          "manual",
+          "abandon"
+        ],
+        "4b46e1937f6efe60",
+        "HTTP 200 status=manual origin=cache",
+        "采用任务 4b46e1937f6efe60 的缓存结果（生成于 2026-11-24T03:11:15+00:00），可能已过期"
+      ],
+      "checks": [
+        {
+          "label": "任务失败且错误码 model_timeout",
+          "passed": true,
+          "actual": "status=failed code=model_timeout"
+        },
+        {
+          "label": "错误提示包含可采取操作（重试/规则/人工）",
+          "passed": true,
+          "actual": [
+            "retry",
+            "use_rule",
+            "manual",
+            "abandon"
+          ]
+        },
+        {
+          "label": "提供上次成功结果作为明确标注的缓存",
+          "passed": true,
+          "actual": "4b46e1937f6efe60"
+        },
+        {
+          "label": "采用缓存后任务转为 manual 且保存来源为 cache",
+          "passed": true,
+          "actual": "HTTP 200 status=manual origin=cache"
+        },
+        {
+          "label": "缓存说明标明可能过期",
+          "passed": true,
+          "actual": "采用任务 4b46e1937f6efe60 的缓存结果（生成于 2026-11-24T03:11:15+00:00），可能已过期"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-08",
+      "title": "模拟服务不可用后人工处理接力",
+      "precondition": "角色已保存",
+      "steps": [
+        "simulate=unavailable 创建任务",
+        "POST /manual 人工填写结果并保存"
+      ],
+      "expected": [
+        "任务失败且错误码 model_unavailable",
+        "失败任务不展示任何 AI 建议",
+        "人工结果保存成功，任务转为 manual",
+        "保存来源标记为 manual",
+        "人工结果内容与提交一致"
+      ],
+      "actual": [
+        "status=failed code=model_unavailable",
+        0,
+        "HTTP 200 status=manual",
+        "manual",
+        "先联系旧友顾恒打听消息，再决定是否夜探城主府"
+      ],
+      "checks": [
+        {
+          "label": "任务失败且错误码 model_unavailable",
+          "passed": true,
+          "actual": "status=failed code=model_unavailable"
+        },
+        {
+          "label": "失败任务不展示任何 AI 建议",
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "label": "人工结果保存成功，任务转为 manual",
+          "passed": true,
+          "actual": "HTTP 200 status=manual"
+        },
+        {
+          "label": "保存来源标记为 manual",
+          "passed": true,
+          "actual": "manual"
+        },
+        {
+          "label": "人工结果内容与提交一致",
+          "passed": true,
+          "actual": "先联系旧友顾恒打听消息，再决定是否夜探城主府"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-09",
+      "title": "模拟输出格式错误后重试恢复",
+      "precondition": "角色已保存",
+      "steps": [
+        "simulate=invalid_output 创建任务",
+        "重试（force_new=true，正常调用）"
+      ],
+      "expected": [
+        "输出校验失败返回 output_invalid",
+        "重试创建新任务并成功"
+      ],
+      "actual": [
+        "status=failed code=output_invalid",
+        "HTTP 202 new=True status=succeeded"
+      ],
+      "checks": [
+        {
+          "label": "输出校验失败返回 output_invalid",
+          "passed": true,
+          "actual": "status=failed code=output_invalid"
+        },
+        {
+          "label": "重试创建新任务并成功",
+          "passed": true,
+          "actual": "HTTP 202 new=True status=succeeded"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-10",
+      "title": "交错任务输入/来源/结果不串",
+      "precondition": "沈砚与陈默两个角色已保存",
+      "steps": [
+        "交错发起任务 A（沈砚/城主府，慢响应）与任务 B（陈默/空间站，正常）",
+        "交错轮询两个任务，直到各自终态",
+        "刷新恢复：GET /api/ai/tasks 列出本会话任务"
+      ],
+      "expected": [
+        "两个任务获得不同任务号",
+        "任务 A 的输入仍是自己的场景",
+        "任务 B 的输入仍是自己的场景",
+        "任务 A 生成建议且带来源",
+        "任务 B 因资料不足未生成建议，来源为空",
+        "两条任务的来源集合不混用",
+        "刷新后能按会话找回两个任务"
+      ],
+      "actual": [
+        "9f79599042a0ab80/f8babe8762743265",
+        "妹妹被城主带走，守卫拦住去路。",
+        "空间站警报响起，舱内只剩一个逃生舱。",
+        "items=3 sources=3",
+        "outcome=no_relevant_context items=0 sources=0",
+        "A=['S3', 'S4', 'S1'] B=[]",
+        2
+      ],
+      "checks": [
+        {
+          "label": "两个任务获得不同任务号",
+          "passed": true,
+          "actual": "9f79599042a0ab80/f8babe8762743265"
+        },
+        {
+          "label": "任务 A 的输入仍是自己的场景",
+          "passed": true,
+          "actual": "妹妹被城主带走，守卫拦住去路。"
+        },
+        {
+          "label": "任务 B 的输入仍是自己的场景",
+          "passed": true,
+          "actual": "空间站警报响起，舱内只剩一个逃生舱。"
+        },
+        {
+          "label": "任务 A 生成建议且带来源",
+          "passed": true,
+          "actual": "items=3 sources=3"
+        },
+        {
+          "label": "任务 B 因资料不足未生成建议，来源为空",
+          "passed": true,
+          "actual": "outcome=no_relevant_context items=0 sources=0"
+        },
+        {
+          "label": "两条任务的来源集合不混用",
+          "passed": true,
+          "actual": "A=['S3', 'S4', 'S1'] B=[]"
+        },
+        {
+          "label": "刷新后能按会话找回两个任务",
+          "passed": true,
+          "actual": 2
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {
+        "task_a": "9f79599042a0ab80",
+        "task_b": "f8babe8762743265"
+      }
+    },
+    {
+      "id": "E2E-11",
+      "title": "刷新恢复与服务重启中断处理",
+      "precondition": "数据库中存在 processing 任务",
+      "steps": [
+        "模拟服务重启：数据库中存在 processing 任务",
+        "调用启动恢复逻辑 recover_interrupted()"
+      ],
+      "expected": [
+        "重启前任务处于 processing",
+        "未完成任务被标记为 failed",
+        "错误码为 server_restarted 且提示重新操作",
+        "刷新列表能看到该任务并显示失败"
+      ],
+      "actual": [
+        "processing",
+        "failed",
+        {
+          "code": "server_restarted",
+          "message": "服务重启导致任务中断，未完成的模型结果无法恢复，请重新发起任务。",
+          "actions": [
+            "retry",
+            "use_rule",
+            "manual"
+          ],
+          "retriable": true
+        },
+        [
+          "failed"
+        ]
+      ],
+      "checks": [
+        {
+          "label": "重启前任务处于 processing",
+          "passed": true,
+          "actual": "processing"
+        },
+        {
+          "label": "未完成任务被标记为 failed",
+          "passed": true,
+          "actual": "failed"
+        },
+        {
+          "label": "错误码为 server_restarted 且提示重新操作",
+          "passed": true,
+          "actual": {
+            "code": "server_restarted",
+            "message": "服务重启导致任务中断，未完成的模型结果无法恢复，请重新发起任务。",
+            "actions": [
+              "retry",
+              "use_rule",
+              "manual"
+            ],
+            "retriable": true
+          }
+        },
+        {
+          "label": "刷新列表能看到该任务并显示失败",
+          "passed": true,
+          "actual": [
+            "failed"
+          ]
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {
+        "recovered_count": 1
+      }
+    },
+    {
+      "id": "E2E-12",
+      "title": "跨会话任务访问被拒绝",
+      "precondition": "E2E-01 任务存在",
+      "steps": [
+        "用另一个 client_id 读取 E2E-01 的任务",
+        "用另一个 client_id 取消该任务"
+      ],
+      "expected": [
+        "跨会话读取返回 404 且不泄露任务",
+        "跨会话取消同样被拒绝"
+      ],
+      "actual": [
+        "HTTP 404 code=task_not_found",
+        "HTTP 404 code=task_not_found"
+      ],
+      "checks": [
+        {
+          "label": "跨会话读取返回 404 且不泄露任务",
+          "passed": true,
+          "actual": "HTTP 404 code=task_not_found"
+        },
+        {
+          "label": "跨会话取消同样被拒绝",
+          "passed": true,
+          "actual": "HTTP 404 code=task_not_found"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-13",
+      "title": "无检索资料时明确资料不足",
+      "precondition": "陈默角色已保存",
+      "steps": [
+        "陈默/空间站场景：知识库没有相关资料"
+      ],
+      "expected": [
+        "任务完成但 outcome=no_relevant_context",
+        "明确提示资料不足",
+        "不生成建议、不编造来源",
+        "仍提供规则/人工降级入口"
+      ],
+      "actual": [
+        "status=succeeded outcome=no_relevant_context",
+        "资料不足：知识库中没有检索到相关片段。",
+        "items=0 sources=0",
+        {
+          "rule_available": true,
+          "manual_available": true,
+          "cached": null
+        }
+      ],
+      "checks": [
+        {
+          "label": "任务完成但 outcome=no_relevant_context",
+          "passed": true,
+          "actual": "status=succeeded outcome=no_relevant_context"
+        },
+        {
+          "label": "明确提示资料不足",
+          "passed": true,
+          "actual": "资料不足：知识库中没有检索到相关片段。"
+        },
+        {
+          "label": "不生成建议、不编造来源",
+          "passed": true,
+          "actual": "items=0 sources=0"
+        },
+        {
+          "label": "仍提供规则/人工降级入口",
+          "passed": true,
+          "actual": {
+            "rule_available": true,
+            "manual_available": true,
+            "cached": null
+          }
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-14",
+      "title": "编辑保存的来源校验",
+      "precondition": "角色已保存",
+      "steps": [
+        "提交编辑结果，但 sources 伪造为未检索到的 S99",
+        "提交合法编辑结果（来源来自本轮检索）并保存"
+      ],
+      "expected": [
+        "伪造来源被后端拒绝（400 invalid_source）",
+        "拒绝后任务状态仍为 succeeded，未被部分写入",
+        "合法编辑保存成功且来源为 ai_edited",
+        "保存的是编辑后的行为文本"
+      ],
+      "actual": [
+        "HTTP 400 code=invalid_source message=第 1 条引用了本轮没有检索到的来源：S99，请只勾选页面上列出的来源。",
+        "succeeded",
+        "HTTP 200 status=saved origin=ai_edited",
+        "先谈判拖延时间，再寻找证据"
+      ],
+      "checks": [
+        {
+          "label": "伪造来源被后端拒绝（400 invalid_source）",
+          "passed": true,
+          "actual": "HTTP 400 code=invalid_source message=第 1 条引用了本轮没有检索到的来源：S99，请只勾选页面上列出的来源。"
+        },
+        {
+          "label": "拒绝后任务状态仍为 succeeded，未被部分写入",
+          "passed": true,
+          "actual": "succeeded"
+        },
+        {
+          "label": "合法编辑保存成功且来源为 ai_edited",
+          "passed": true,
+          "actual": "HTTP 200 status=saved origin=ai_edited"
+        },
+        {
+          "label": "保存的是编辑后的行为文本",
+          "passed": true,
+          "actual": "先谈判拖延时间，再寻找证据"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-15",
+      "title": "过期任务清理",
+      "precondition": "角色已保存",
+      "steps": [
+        "把任务创建时间改到 40 天前，把运行日志修改时间也改到 40 天前，调用清理接口"
+      ],
+      "expected": [
+        "清理接口返回删除数量",
+        "过期任务不可再读取（404）",
+        "过期运行日志一并清理"
+      ],
+      "actual": [
+        {
+          "removed_tasks": 1,
+          "removed_saved_results": 0,
+          "removed_run_logs": 1
+        },
+        "HTTP 404",
+        "D:\\pred_role\\data\\runs\\bc1c305d9e20fe44.json"
+      ],
+      "checks": [
+        {
+          "label": "清理接口返回删除数量",
+          "passed": true,
+          "actual": {
+            "removed_tasks": 1,
+            "removed_saved_results": 0,
+            "removed_run_logs": 1
+          }
+        },
+        {
+          "label": "过期任务不可再读取（404）",
+          "passed": true,
+          "actual": "HTTP 404"
+        },
+        {
+          "label": "过期运行日志一并清理",
+          "passed": true,
+          "actual": "D:\\pred_role\\data\\runs\\bc1c305d9e20fe44.json"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-16",
+      "title": "非法 client_id 被拒绝",
+      "precondition": "角色已保存",
+      "steps": [
+        "POST /api/ai/tasks，client_id 为短字符串 bad"
+      ],
+      "expected": [
+        "非法会话标识返回 400 invalid_client",
+        "列表接口同样拒绝非法会话标识"
+      ],
+      "actual": [
+        "HTTP 400 code=invalid_client",
+        "HTTP 400 code=invalid_client"
+      ],
+      "checks": [
+        {
+          "label": "非法会话标识返回 400 invalid_client",
+          "passed": true,
+          "actual": "HTTP 400 code=invalid_client"
+        },
+        {
+          "label": "列表接口同样拒绝非法会话标识",
+          "passed": true,
+          "actual": "HTTP 400 code=invalid_client"
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-17",
+      "title": "失败后采用规则建议",
+      "precondition": "角色已保存",
+      "steps": [
+        "失败后 POST /adopt-rule 采用规则建议"
+      ],
+      "expected": [
+        "规则建议保存成功且任务转为 manual",
+        "保存来源标记为 rule（与 AI 区分）",
+        "规则建议包含至少 2 条"
+      ],
+      "actual": [
+        "HTTP 200 status=manual",
+        "rule",
+        2
+      ],
+      "checks": [
+        {
+          "label": "规则建议保存成功且任务转为 manual",
+          "passed": true,
+          "actual": "HTTP 200 status=manual"
+        },
+        {
+          "label": "保存来源标记为 rule（与 AI 区分）",
+          "passed": true,
+          "actual": "rule"
+        },
+        {
+          "label": "规则建议包含至少 2 条",
+          "passed": true,
+          "actual": 2
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-18",
+      "title": "模拟模型拒答的处理",
+      "precondition": "角色已保存",
+      "steps": [
+        "simulate=refusal 创建任务，模拟模型拒绝"
+      ],
+      "expected": [
+        "任务链路完成但 outcome=out_of_scope",
+        "提示模型拒绝/超出范围",
+        "不生成建议",
+        "仍提供规则与人工入口"
+      ],
+      "actual": [
+        "status=succeeded outcome=out_of_scope",
+        "模拟模型拒绝：该问题超出角色行为推演范围，本次不生成建议（演示模式）。",
+        0,
+        {
+          "rule_available": true,
+          "manual_available": true,
+          "cached": null
+        }
+      ],
+      "checks": [
+        {
+          "label": "任务链路完成但 outcome=out_of_scope",
+          "passed": true,
+          "actual": "status=succeeded outcome=out_of_scope"
+        },
+        {
+          "label": "提示模型拒绝/超出范围",
+          "passed": true,
+          "actual": "模拟模型拒绝：该问题超出角色行为推演范围，本次不生成建议（演示模式）。"
+        },
+        {
+          "label": "不生成建议",
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "label": "仍提供规则与人工入口",
+          "passed": true,
+          "actual": {
+            "rule_available": true,
+            "manual_available": true,
+            "cached": null
+          }
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    },
+    {
+      "id": "E2E-19",
+      "title": "含英文/数字场景的检索回归",
+      "precondition": "角色已保存",
+      "steps": [
+        "提交含英文与数字的场景（E01 / 2026 / fight），验证分词与任务链路"
+      ],
+      "expected": [
+        "创建任务未因英文/数字返回 500",
+        "任务正常完成并生成建议",
+        "检索来源可用"
+      ],
+      "actual": [
+        "HTTP 202 None",
+        "status=succeeded items=3",
+        3
+      ],
+      "checks": [
+        {
+          "label": "创建任务未因英文/数字返回 500",
+          "passed": true,
+          "actual": "HTTP 202 None"
+        },
+        {
+          "label": "任务正常完成并生成建议",
+          "passed": true,
+          "actual": "status=succeeded items=3"
+        },
+        {
+          "label": "检索来源可用",
+          "passed": true,
+          "actual": 3
+        }
+      ],
+      "passed": true,
+      "error": "",
+      "evidence": {}
+    }
+  ]
+}

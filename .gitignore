@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+data/*.db
+data/runs/
+evaluation/results_*.json
+report_render/lab7/*.png
+start_cloud.cmd
+
+# 实验9运行时评测产物：Trace/日志/临时数据库不提交；三版本结果JSON与汇总(见 .lab9_runtime/*-results.json、lab9_summary.json、lab9_analysis.md)保留提交
+.lab9_runtime/traces/
+.lab9_runtime/stability/traces/
+.lab9_runtime/*.log
+.lab9_runtime/*.db
+.lab9_runtime/_*
+.lab9_render/
+# 实验9报告生成产物（md 为源；docx/pdf 由 report_render/build_lab9_word.py 生成/转换，仅交付学习通）
+实验9-Harness可靠性与迭代优化.docx
+实验9-Harness可靠性与迭代优化.pdf

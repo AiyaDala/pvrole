@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>角色行为预测工具</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">ROLE BEHAVIOR PREDICTOR</p>
+      <h1>角色行为预测工具</h1>
+      <p class="subtitle">建立角色档案，把它放进具体场景；AI 以“任务”方式生成可核验的行为建议。</p>
+    </div>
+    <span class="status">集成版 · 任务化 AI</span>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">01 / PROFILE</p>
+          <h2>创建角色档案</h2>
+        </div>
+        <span class="hint">保存到本地 SQLite</span>
+      </div>
+      <form id="character-form">
+        <div class="form-grid">
+          <label>角色名称<input name="name" placeholder="例如：沈砚" required></label>
+          <label>角色身份<input name="identity" placeholder="例如：边境城的药师" required></label>
+          <label class="wide">角色目标<textarea name="goals" placeholder="角色最想达成什么？" required></textarea></label>
+          <label class="wide">性格特征<textarea name="personality" placeholder="例如：谨慎、重承诺、厌恶欠人情" required></textarea></label>
+          <label>重要关系<textarea name="relationships" placeholder="例如：信任妹妹，戒备城主"></textarea></label>
+          <label>价值观<textarea name="values" placeholder="例如：先救人，再考虑利益"></textarea></label>
+          <label class="wide">禁忌行为<textarea name="forbiddenActions" placeholder="例如：不会主动伤害无辜者"></textarea></label>
+        </div>
+        <button class="primary" type="submit">保存角色档案</button>
+        <p id="character-message" class="message" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">02 / TASK INPUT</p>
+          <h2>发起 AI 行为推演</h2>
+        </div>
+        <span class="hint">任务号 · 可取消 · 需人工核验</span>
+      </div>
+
+      <form id="ai-task-form">
+        <label>选择角色<select id="character-select" required><option value="">请先保存角色</option></select></label>
+        <label>当前场景<textarea id="scene" placeholder="例如：夜里发现妹妹被城主带走，手上只有一把短刀。" required></textarea></label>
+        <label>候选选择（可选）<textarea id="choices" placeholder="例如：直接闯入、先寻找证据、向旧友求助"></textarea></label>
+
+        <div id="demo-controls" class="demo-controls" hidden>
+          <label class="inline">
+            <input type="checkbox" id="demo-toggle">
+            演示模式：主动模拟 AI 故障
+          </label>
+          <label class="inline">模拟类型
+            <select id="simulate-select" disabled>
+              <option value="">正常调用</option>
+              <option value="timeout">模拟模型超时</option>
+              <option value="unavailable">模拟服务不可用</option>
+              <option value="invalid_output">模拟输出格式错误</option>
+              <option value="slow">模拟慢响应（约 2 秒）</option>
+              <option value="refusal">模拟模型拒答</option>
+            </select>
+          </label>
+          <p class="hint">演示开关来自 <code>config/integration.json</code>；模拟只用于验证错误提示与降级流程。</p>
+        </div>
+
+        <div class="button-row">
+          <button class="primary" id="create-task-button" type="submit">生成 AI 行为建议</button>
+          <button id="rule-button" class="secondary" type="button">规则建议（非 AI）</button>
+          <button id="rag-button" class="secondary" type="button">知识库增强回答</button>
+        </div>
+        <p class="hint">提交后立即返回任务号，页面按固定间隔查询状态。AI 不提供可核验进度时，只显示“处理中”和已等待时间，不显示百分比。</p>
+      </form>
+
+      <p id="input-message" class="message" aria-live="polite"></p>
+      <div id="rule-result" class="result empty" hidden></div>
+      <div id="rag-result" class="result empty" hidden></div>
+    </section>
+
+    <section class="panel full">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">03 / TASKS</p>
+          <h2>AI 任务与人工接力</h2>
+        </div>
+        <div class="heading-actions">
+          <span class="hint">刷新页面会按任务号恢复状态</span>
+          <button id="cleanup-button" class="secondary small" type="button">清理过期数据</button>
+        </div>
+      </div>
+
+      <div class="task-legend">
+        <span><strong>状态：</strong>排队中 → 处理中 → 已完成 / 失败 / 已取消；完成后可保存、转人工或放弃。</span>
+        <span><strong>边界：</strong>AI 结果只是可能性推测，必须核对来源并人工确认；失败时可用规则建议、缓存结果或人工处理继续完成任务。</span>
+      </div>
+
+      <div id="task-list" class="task-list">
+        <p class="empty-list">还没有任务。填写上方场景后点击“生成 AI 行为建议”。</p>
+      </div>
+    </section>
+
+    <section class="panel full">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04 / SAVED RESULTS</p>
+          <h2>已保存的结果</h2>
+        </div>
+        <span class="hint">AI 原样 / AI 编辑 / 人工 / 规则 / 缓存</span>
+      </div>
+      <div id="saved-result-list" class="saved-list">
+        <p class="empty-list">还没有保存结果。</p>
+      </div>
+    </section>
+
+    <section class="panel full">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">05 / CHARACTERS</p>
+          <h2>已保存角色</h2>
+        </div>
+        <button id="refresh-button" class="secondary" type="button">刷新列表</button>
+      </div>
+      <div id="character-list" class="character-list"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

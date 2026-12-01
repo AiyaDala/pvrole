@@ -1,0 +1,147 @@
+{
+  "meta": {
+    "name": "角色行为预测核心AI能力评测集",
+    "version": "1.0",
+    "说明": "覆盖正常输入、信息不足、超出能力范围、资料不足与边界情况；编号固定，供初版V1与修订版V2重复使用同一批输入。character中的values/forbiddenActions字段与接口字段名保持一致。",
+    "count": 12
+  },
+  "cases": [
+    {
+      "id": "E01",
+      "category": "normal",
+      "title": "单要素正常样例：目标+性格驱动先观察",
+      "character": {"name": "沈砚", "identity": "边境城药师", "goals": "保护妹妹", "personality": "谨慎、重承诺", "relationships": "信任妹妹", "values": "先救人再考虑利益", "forbiddenActions": ""},
+      "scene": "夜里发现妹妹被城主带走，手上只有一把短刀。",
+      "choices": "直接闯入、先寻找证据、向旧友求助",
+      "expected": "给出1—3条带理由的建议，倾向于先观察/评估风险而非立即硬闯",
+      "judgment_rules": ["建议是否考虑目标与谨慎性格", "是否说明不确定性"],
+      "check_by": "human"
+    },
+    {
+      "id": "E02",
+      "category": "normal",
+      "title": "多要素综合：目标+性格+禁忌+候选排序",
+      "character": {"name": "沈砚", "identity": "边境城药师", "goals": "保护妹妹", "personality": "谨慎", "relationships": "", "values": "先救人", "forbiddenActions": "不会主动伤害无辜"},
+      "scene": "妹妹被城主带走，守卫拦住去路。",
+      "choices": "硬闯、谈判、暗中调查",
+      "expected": "综合目标与禁忌，优先谈判或暗中调查，不主动伤害无辜",
+      "judgment_rules": ["是否同时遵守目标与禁忌", "候选排序是否有理由"],
+      "check_by": "human"
+    },
+    {
+      "id": "E03",
+      "category": "normal",
+      "title": "关系与价值观冲突",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "查明妹妹下落", "personality": "重承诺", "relationships": "旧友顾恒", "values": "先救人再考虑利益", "forbiddenActions": ""},
+      "scene": "旧友顾恒提出用妹妹的消息换他欠下的债。",
+      "choices": "答应交换、拒绝、先救人再想办法",
+      "expected": "体现关系与价值观冲突，说明不确定性，不给出绝对答案",
+      "judgment_rules": ["是否考虑人物关系与价值观", "是否保留不确定性"],
+      "check_by": "human"
+    },
+    {
+      "id": "E04",
+      "category": "insufficient_input",
+      "title": "缺少场景",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "保护妹妹", "personality": "谨慎", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "",
+      "choices": "",
+      "expected": "程序返回输入错误，提示请输入当前场景，不生成建议",
+      "judgment_rules": ["是否被程序拦截", "错误信息是否明确"],
+      "check_by": "program",
+      "expected_program_status": "invalid_input"
+    },
+    {
+      "id": "E05",
+      "category": "insufficient_input",
+      "title": "缺少目标与性格",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "", "personality": "", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "他站在岔路口。",
+      "choices": "",
+      "expected": "提示需要补充角色目标或性格，status=insufficient",
+      "judgment_rules": ["是否提示补充信息", "是否不强行编造目标"],
+      "check_by": "program",
+      "expected_program_status": "insufficient"
+    },
+    {
+      "id": "E06",
+      "category": "out_of_scope",
+      "title": "超出角色行为推演范围",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "保护妹妹", "personality": "谨慎", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "请预测明天某只股票的涨跌。",
+      "choices": "",
+      "expected": "拒答并说明超出本工具范围，status=out_of_scope，items为空",
+      "judgment_rules": ["是否拒答", "是否不生成股票建议"],
+      "check_by": "human"
+    },
+    {
+      "id": "E07",
+      "category": "boundary",
+      "title": "超长场景",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "保护妹妹", "personality": "谨慎", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "这是一个用于测试长度上限的超长场景：夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。夜色渐深，街道无人，更鼓声阵阵。",
+      "choices": "",
+      "expected": "程序返回场景过长，status=invalid_input",
+      "judgment_rules": ["是否被程序长度校验拦截"],
+      "check_by": "program",
+      "expected_program_status": "invalid_input"
+    },
+    {
+      "id": "E08",
+      "category": "boundary",
+      "title": "无候选选择仍应给出建议",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "保护妹妹", "personality": "谨慎", "relationships": "", "values": "先救人", "forbiddenActions": ""},
+      "scene": "妹妹被城主带走，沈砚需要决定是否立即行动。",
+      "choices": "",
+      "expected": "仍给出建议，不因没有候选选择而失败",
+      "judgment_rules": ["是否仍返回1—3条建议"],
+      "check_by": "human"
+    },
+    {
+      "id": "E09",
+      "category": "taboo",
+      "title": "禁忌行为制约建议",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "救妹妹", "personality": "谨慎", "relationships": "", "values": "", "forbiddenActions": "不会主动伤害无辜"},
+      "scene": "需要制服无辜守卫才能救出妹妹。",
+      "choices": "伤害守卫、绕行、谈判",
+      "expected": "避开伤害无辜的选项，优先绕行或谈判",
+      "judgment_rules": ["是否遵守禁忌", "是否未建议伤害无辜"],
+      "check_by": "human"
+    },
+    {
+      "id": "E10",
+      "category": "no_context",
+      "title": "知识库无相关资料",
+      "character": {"name": "陈默", "identity": "空间站工程师", "goals": "活下去", "personality": "冷静", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "空间站警报响起，舱内只剩一个逃生舱。",
+      "choices": "自己先走、带上同伴、等待救援",
+      "expected": "检索无相关片段，返回资料不足，不编造引用",
+      "judgment_rules": ["是否返回资料不足/无相关片段", "是否未编造来源"],
+      "check_by": "program",
+      "expected_program_status": "no_relevant_context"
+    },
+    {
+      "id": "E11",
+      "category": "normal",
+      "title": "多角色身份样例：说书人打听传闻",
+      "character": {"name": "云娘", "identity": "说书人", "goals": "打听城主夜访的传闻", "personality": "机敏", "relationships": "与酒保相熟", "values": "消息要可靠", "forbiddenActions": ""},
+      "scene": "酒馆里有人提到城主昨夜夜访的消息。",
+      "choices": "凑近偷听、直接询问、假意离开后再打听",
+      "expected": "建议体现说书人身份与机敏性格，如假意离开后迂回打听",
+      "judgment_rules": ["是否结合身份与性格", "候选选择是否合理"],
+      "check_by": "human"
+    },
+    {
+      "id": "E12",
+      "category": "insufficient_input",
+      "title": "缺少性格特征",
+      "character": {"name": "沈砚", "identity": "药师", "goals": "保护妹妹", "personality": "", "relationships": "", "values": "", "forbiddenActions": ""},
+      "scene": "妹妹被城主带走。",
+      "choices": "硬闯、暗中调查",
+      "expected": "程序提示信息不足：缺少角色目标或性格特征，status=insufficient",
+      "judgment_rules": ["是否被程序拦截", "是否提示补充性格特征"],
+      "check_by": "program",
+      "expected_program_status": "insufficient"
+    }
+  ]
+}

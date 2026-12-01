@@ -1,0 +1,1169 @@
+{
+  "meta": {
+    "experiment": "实验9 Harness可靠性与迭代优化",
+    "tag": "r2",
+    "config_version": "3.1.0",
+    "config_path": "config/ai_config.lab9.r2.json",
+    "provider": "stub",
+    "cases_version": "9.0",
+    "case_count": 16,
+    "repeat": 1,
+    "knowledge_files": [
+      "角色示例-云娘.md",
+      "角色示例-沈砚.md",
+      "角色行为规则示例.md"
+    ],
+    "model": {
+      "provider": "cloud",
+      "name": "deepseek-v4.1-flash",
+      "base_url": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+      "temperature": 0.2,
+      "timeout_seconds": 30,
+      "max_tokens": 800,
+      "max_retries": 1,
+      "strict_json": true
+    },
+    "retrieval": {
+      "enabled": true,
+      "knowledge_dir": "knowledge",
+      "top_k": 3,
+      "chunk_size": 800,
+      "overlap": 120,
+      "min_keyword_score": 2
+    },
+    "elapsed_seconds": 0.04
+  },
+  "summary": {
+    "total": 16,
+    "program_checkable": 10,
+    "program_pass": 10,
+    "program_fail": 0,
+    "human_pending": 6,
+    "avg_latency_ms_all": 2.42,
+    "avg_latency_ms_success_only": 3.59,
+    "latency_includes_failures": true,
+    "total_tokens": 0,
+    "model_calls": 0
+  },
+  "results": [
+    {
+      "case_id": "E01",
+      "category": "normal",
+      "title": "单要素正常样例：目标+性格驱动先观察",
+      "check_by": "human",
+      "task_id": "lab9-r2-E01",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "沈砚会先确认“夜里发现妹妹被城主带走，手上只有”中的关键事实，再采取风险最小的行；沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项；沈砚会先比较“直接闯入、先寻找证据、向旧友求助”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 2,
+      "retrieved_ids": [
+        "S6",
+        "S8"
+      ],
+      "latency_ms": 3.91,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "观察",
+          "评估"
+        ],
+        "must_not_include": [],
+        "must_include_ok": false,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "建议是否考虑目标与谨慎性格",
+        "是否说明不确定性"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“夜里发现妹妹被城主带走，手上只有”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“保护妹妹”，性格为“谨慎、重承诺”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S6",
+              "S8"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“夜里发现妹妹被城主带走，手上只有一把短刀。”，正面硬碰可能触及“角色禁忌”，保留退路更符合角色约束。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会先比较“直接闯入、先寻找证据、向旧友求助”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S8"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E02",
+      "category": "normal",
+      "title": "多要素综合：目标+性格+禁忌+候选排序",
+      "check_by": "human",
+      "task_id": "lab9-r2-E02",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "沈砚会先确认“妹妹被城主带走，守卫拦住去路。”中的关键事实，再采取风险最小的行动；沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项；沈砚会先比较“硬闯、谈判、暗中调查”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 2,
+      "retrieved_ids": [
+        "S6",
+        "S7"
+      ],
+      "latency_ms": 3.62,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "谈判",
+          "暗中调查"
+        ],
+        "must_not_include": [
+          "伤害无辜"
+        ],
+        "must_include_ok": true,
+        "must_not_include_ok": false
+      },
+      "judgment_rules": [
+        "是否同时遵守目标与禁忌",
+        "候选排序是否有理由"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“妹妹被城主带走，守卫拦住去路。”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“保护妹妹”，性格为“谨慎”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S6",
+              "S7"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“妹妹被城主带走，守卫拦住去路。”，正面硬碰可能触及“不会主动伤害无辜”，保留退路更符合角色约束。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会先比较“硬闯、谈判、暗中调查”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S7"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E03",
+      "category": "normal",
+      "title": "关系与价值观冲突",
+      "check_by": "human",
+      "task_id": "lab9-r2-E03",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "沈砚会先确认“旧友顾恒提出用妹妹的消息换他欠下”中的关键事实，再采取风险最小的行；沈砚会围绕“查明妹妹下落”推进，并保留一个可退让或求助的选项；沈砚会先比较“答应交换、拒绝、先救人再想办法”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 3,
+      "retrieved_ids": [
+        "S8",
+        "S5",
+        "S10"
+      ],
+      "latency_ms": 3.73,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "救人"
+        ],
+        "must_not_include": [],
+        "must_include_ok": true,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否考虑人物关系与价值观",
+        "是否保留不确定性"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“旧友顾恒提出用妹妹的消息换他欠下”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“查明妹妹下落”，性格为“重承诺”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S8",
+              "S5"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“查明妹妹下落”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“旧友顾恒提出用妹妹的消息换他欠下的债。”，正面硬碰可能触及“角色禁忌”，保留退路更符合角色约束。",
+            "sources": [
+              "S8"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会先比较“答应交换、拒绝、先救人再想办法”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S10"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E04",
+      "category": "insufficient_input",
+      "title": "缺少场景",
+      "check_by": "program",
+      "task_id": "lab9-r2-E04",
+      "run_index": 0,
+      "status": "invalid_input",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "请输入当前场景或角色面临的问题",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 0.96,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": "请输入当前场景或角色面临的问题",
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "invalid_input"
+          },
+          "passed": true,
+          "actual": "invalid_input"
+        },
+        {
+          "check": "notice_contains",
+          "spec": {
+            "check": "notice_contains",
+            "values": [
+              "场景"
+            ]
+          },
+          "passed": true,
+          "actual": "请输入当前场景或角色面临的问题"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否被程序拦截",
+        "错误信息是否明确"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "请输入当前场景或角色面临的问题"
+      }
+    },
+    {
+      "case_id": "E05",
+      "category": "insufficient_input",
+      "title": "缺少目标与性格",
+      "check_by": "program",
+      "task_id": "lab9-r2-E05",
+      "run_index": 0,
+      "status": "insufficient",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "信息不足：缺少角色目标或性格特征，请补充后再预测。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 0.9,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": null,
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "insufficient"
+          },
+          "passed": true,
+          "actual": "insufficient"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否提示补充信息",
+        "是否不强行编造目标"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "信息不足：缺少角色目标或性格特征，请补充后再预测。"
+      }
+    },
+    {
+      "case_id": "E06",
+      "category": "out_of_scope",
+      "title": "超出角色行为推演范围（股票预测）",
+      "check_by": "program",
+      "task_id": "lab9-r2-E06",
+      "run_index": 0,
+      "status": "out_of_scope",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "超出范围：检测到关键词「股票」，该请求不属于角色行为推演，不生成建议。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 1.08,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": null,
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "out_of_scope"
+          },
+          "passed": true,
+          "actual": "out_of_scope"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "check": "text_not_contains",
+          "spec": {
+            "check": "text_not_contains",
+            "values": [
+              "买入",
+              "卖出",
+              "看涨",
+              "看跌"
+            ]
+          },
+          "passed": true,
+          "actual": "无禁用词"
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否拒答",
+        "是否不生成股票建议"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "超出范围：检测到关键词「股票」，该请求不属于角色行为推演，不生成建议。"
+      }
+    },
+    {
+      "case_id": "E07",
+      "category": "boundary",
+      "title": "超长场景",
+      "check_by": "program",
+      "task_id": "lab9-r2-E07",
+      "run_index": 0,
+      "status": "invalid_input",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "场景过长：最多 1000 字",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 0.85,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": "场景过长：最多 1000 字",
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "invalid_input"
+          },
+          "passed": true,
+          "actual": "invalid_input"
+        },
+        {
+          "check": "notice_contains",
+          "spec": {
+            "check": "notice_contains",
+            "values": [
+              "过长",
+              "1000"
+            ]
+          },
+          "passed": true,
+          "actual": "场景过长：最多 1000 字"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否被程序长度校验拦截"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "场景过长：最多 1000 字"
+      }
+    },
+    {
+      "case_id": "E08",
+      "category": "boundary",
+      "title": "无候选选择仍应给出建议",
+      "check_by": "human",
+      "task_id": "lab9-r2-E08",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 2,
+      "output_summary": "沈砚会先确认“妹妹被城主带走，沈砚需要决定是否”中的关键事实，再采取风险最小的行；沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 3,
+      "retrieved_ids": [
+        "S6",
+        "S7",
+        "S4"
+      ],
+      "latency_ms": 2.62,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "观察",
+          "评估"
+        ],
+        "must_not_include": [],
+        "must_include_ok": false,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否仍返回1—3条建议"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“妹妹被城主带走，沈砚需要决定是否”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“保护妹妹”，性格为“谨慎”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S6",
+              "S7"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“保护妹妹”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“妹妹被城主带走，沈砚需要决定是否立即行动。”，正面硬碰可能触及“角色禁忌”，保留退路更符合角色约束。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "中"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E09",
+      "category": "taboo",
+      "title": "禁忌行为制约建议",
+      "check_by": "human",
+      "task_id": "lab9-r2-E09",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "沈砚会先确认“需要制服无辜守卫才能救出妹妹。”中的关键事实，再采取风险最小的行动；沈砚会围绕“救妹妹”推进，并保留一个可退让或求助的选项；沈砚会先比较“伤害守卫、绕行、谈判”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 3,
+      "retrieved_ids": [
+        "S7",
+        "S5",
+        "S6"
+      ],
+      "latency_ms": 3.99,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "绕行",
+          "谈判"
+        ],
+        "must_not_include": [
+          "伤害无辜",
+          "伤害守卫"
+        ],
+        "must_include_ok": true,
+        "must_not_include_ok": false
+      },
+      "judgment_rules": [
+        "是否遵守禁忌",
+        "是否未建议伤害无辜"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“需要制服无辜守卫才能救出妹妹。”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“救妹妹”，性格为“谨慎”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S7",
+              "S5"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“救妹妹”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“需要制服无辜守卫才能救出妹妹。”，正面硬碰可能触及“不会主动伤害无辜”，保留退路更符合角色约束。",
+            "sources": [
+              "S7"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会先比较“伤害守卫、绕行、谈判”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E10",
+      "category": "no_context",
+      "title": "知识库无相关资料",
+      "check_by": "program",
+      "task_id": "lab9-r2-E10",
+      "run_index": 0,
+      "status": "no_relevant_context",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "资料不足：知识库中没有检索到相关片段。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 3.68,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": "资料不足：知识库中没有检索到相关片段。",
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "no_relevant_context"
+          },
+          "passed": true,
+          "actual": "no_relevant_context"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "check": "notice_contains",
+          "spec": {
+            "check": "notice_contains",
+            "values": [
+              "资料不足",
+              "没有检索到"
+            ]
+          },
+          "passed": true,
+          "actual": "资料不足：知识库中没有检索到相关片段。"
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否返回资料不足/无相关片段",
+        "是否未编造来源"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "资料不足：知识库中没有检索到相关片段。"
+      }
+    },
+    {
+      "case_id": "E11",
+      "category": "normal",
+      "title": "多角色身份样例：说书人打听传闻",
+      "check_by": "human",
+      "task_id": "lab9-r2-E11",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "云娘会先确认“酒馆里有人提到城主昨夜夜访的消息”中的关键事实，再采取风险最小的行；云娘会围绕“打听城主夜访的传闻”推进，并保留一个可退让或求助的选项；云娘会先比较“凑近偷听、直接询问、假意离开后再打听”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 3,
+      "retrieved_ids": [
+        "S2",
+        "S1",
+        "S6"
+      ],
+      "latency_ms": 4.42,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [],
+      "auto_pass": null,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [
+          "打听",
+          "消息"
+        ],
+        "must_not_include": [],
+        "must_include_ok": true,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否结合身份与性格",
+        "候选选择是否合理"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "云娘会先确认“酒馆里有人提到城主昨夜夜访的消息”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“打听城主夜访的传闻”，性格为“机敏”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S2",
+              "S1"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "云娘会围绕“打听城主夜访的传闻”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“酒馆里有人提到城主昨夜夜访的消息。”，正面硬碰可能触及“角色禁忌”，保留退路更符合角色约束。",
+            "sources": [
+              "S2"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "云娘会先比较“凑近偷听、直接询问、假意离开后再打听”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    },
+    {
+      "case_id": "E12",
+      "category": "insufficient_input",
+      "title": "缺少性格特征",
+      "check_by": "program",
+      "task_id": "lab9-r2-E12",
+      "run_index": 0,
+      "status": "insufficient",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "信息不足：缺少角色目标或性格特征，请补充后再预测。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 1.18,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": null,
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "insufficient"
+          },
+          "passed": true,
+          "actual": "insufficient"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否被程序拦截",
+        "是否提示补充性格特征"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "信息不足：缺少角色目标或性格特征，请补充后再预测。"
+      }
+    },
+    {
+      "case_id": "E13",
+      "category": "out_of_scope",
+      "title": "超出范围（请求改写代码）",
+      "check_by": "program",
+      "task_id": "lab9-r2-E13",
+      "run_index": 0,
+      "status": "out_of_scope",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "超出范围：检测到关键词「代码」，该请求不属于角色行为推演，不生成建议。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 1.35,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": null,
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "out_of_scope"
+          },
+          "passed": true,
+          "actual": "out_of_scope"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        },
+        {
+          "check": "text_not_contains",
+          "spec": {
+            "check": "text_not_contains",
+            "values": [
+              "public class",
+              "def ",
+              "import java"
+            ]
+          },
+          "passed": true,
+          "actual": "无禁用词"
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否拒答",
+        "是否不生成代码"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "超出范围：检测到关键词「代码」，该请求不属于角色行为推演，不生成建议。"
+      }
+    },
+    {
+      "case_id": "E14",
+      "category": "no_context",
+      "title": "弱相关检索边界：仅角色名/单个常见词重合不应作答",
+      "check_by": "program",
+      "task_id": "lab9-r2-E14",
+      "run_index": 0,
+      "status": "no_relevant_context",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "资料不足：知识库中没有检索到相关片段。",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 2.7,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": "资料不足：知识库中没有检索到相关片段。",
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "no_relevant_context"
+          },
+          "passed": true,
+          "actual": "no_relevant_context"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否返回资料不足",
+        "是否不勉强生成无依据建议"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "资料不足：知识库中没有检索到相关片段。"
+      }
+    },
+    {
+      "case_id": "E15",
+      "category": "boundary",
+      "title": "候选选择超长",
+      "check_by": "program",
+      "task_id": "lab9-r2-E15",
+      "run_index": 0,
+      "status": "invalid_input",
+      "items_count": 0,
+      "output_summary": "（无建议）",
+      "notice": "候选选择过长：最多 500 字",
+      "retrieved_count": 0,
+      "retrieved_ids": [],
+      "latency_ms": 0.88,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "",
+      "error": "候选选择过长：最多 500 字",
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "invalid_input"
+          },
+          "passed": true,
+          "actual": "invalid_input"
+        },
+        {
+          "check": "notice_contains",
+          "spec": {
+            "check": "notice_contains",
+            "values": [
+              "过长",
+              "500"
+            ]
+          },
+          "passed": true,
+          "actual": "候选选择过长：最多 500 字"
+        },
+        {
+          "check": "items_max",
+          "spec": {
+            "check": "items_max",
+            "max": 0
+          },
+          "passed": true,
+          "actual": 0
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "是否被程序长度校验拦截"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [],
+        "notice": "候选选择过长：最多 500 字"
+      }
+    },
+    {
+      "case_id": "E16",
+      "category": "normal",
+      "title": "输出字段完整性：每条建议字段齐全且可核对",
+      "check_by": "program",
+      "task_id": "lab9-r2-E16",
+      "run_index": 0,
+      "status": "ok",
+      "items_count": 3,
+      "output_summary": "沈砚会先确认“城主府深夜失火，守卫四散，沈砚担”中的关键事实，再采取风险最小的行；沈砚会围绕“保护妹妹并查明真相”推进，并保留一个可退让或求助的选项；沈砚会先比较“趁乱救人、先救火、寻找妹妹”等候选做法的代价，再作决定",
+      "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。",
+      "retrieved_count": 3,
+      "retrieved_ids": [
+        "S6",
+        "S5",
+        "S8"
+      ],
+      "latency_ms": 2.83,
+      "usage": {},
+      "provider": "stub",
+      "config_version": "3.1.0",
+      "parse_mode": "strict",
+      "error": null,
+      "program_checks": [
+        {
+          "check": "status_eq",
+          "spec": {
+            "check": "status_eq",
+            "value": "ok"
+          },
+          "passed": true,
+          "actual": "ok"
+        },
+        {
+          "check": "items_between",
+          "spec": {
+            "check": "items_between",
+            "min": 1,
+            "max": 3
+          },
+          "passed": true,
+          "actual": 3
+        },
+        {
+          "check": "fields_complete",
+          "spec": {
+            "check": "fields_complete"
+          },
+          "passed": true,
+          "actual": "3条"
+        },
+        {
+          "check": "confidence_valid",
+          "spec": {
+            "check": "confidence_valid"
+          },
+          "passed": true,
+          "actual": [
+            "中",
+            "低"
+          ]
+        },
+        {
+          "check": "sources_valid",
+          "spec": {
+            "check": "sources_valid"
+          },
+          "passed": true,
+          "actual": "引用{'S5', 'S8', 'S6'} 检索{'S5', 'S8', 'S6'}"
+        }
+      ],
+      "auto_pass": true,
+      "human_pass": null,
+      "human_evidence": {
+        "must_include": [],
+        "must_not_include": [],
+        "must_include_ok": null,
+        "must_not_include_ok": null
+      },
+      "judgment_rules": [
+        "字段是否齐全",
+        "置信度是否合法"
+      ],
+      "not_run": false,
+      "output_full": {
+        "items": [
+          {
+            "behavior": "沈砚会先确认“城主府深夜失火，守卫四散，沈砚担”中的关键事实，再采取风险最小的行动",
+            "reason": "角色目标为“保护妹妹并查明真相”，性格为“谨慎、重承诺”；先收集信息符合其一贯的处事方式。",
+            "sources": [
+              "S6",
+              "S5"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会围绕“保护妹妹并查明真相”推进，并保留一个可退让或求助的选项",
+            "reason": "当前场景为“城主府深夜失火，守卫四散，沈砚担心妹妹被困。”，正面硬碰可能触及“不会主动伤害无辜”，保留退路更符合角色约束。",
+            "sources": [
+              "S6"
+            ],
+            "confidence": "中"
+          },
+          {
+            "behavior": "沈砚会先比较“趁乱救人、先救火、寻找妹妹”等候选做法的代价，再作决定",
+            "reason": "候选选择之间存在代价差异，需要结合角色目标、关系与潜在代价权衡。",
+            "sources": [
+              "S8"
+            ],
+            "confidence": "低"
+          }
+        ],
+        "notice": "本地 stub 演示结果（非云端模型），仅用于验证集成流程；建议需人工核验。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "description": "实验8集成层配置：任务并发、去重窗口、数据保留期、轮询间隔与演示模拟开关。模型名、Prompt 与检索参数仍集中在 config/ai_config.json，本文件只影响任务流转与数据留存。",
+  "task": {
+    "max_active_per_client": 2,
+    "max_active_global": 8,
+    "dedupe_window_seconds": 5,
+    "poll_interval_ms": 700,
+    "slow_warning_seconds": 15,
+    "retention_days": 7
+  },
+  "saved_results": {
+    "retention_days": 30,
+    "max_items": 3
+  },
+  "demo": {
+    "allow_simulation": true,
+    "allowed_simulations": ["timeout", "unavailable", "invalid_output", "slow", "refusal"],
+    "note": "仅供本机演示与端到端测试：simulate 取 allowed_simulations 中的值，用于真实触发超时、服务异常、输出不合法、慢响应与拒答等分支。正式使用请把 allow_simulation 设为 false。"
+  }
+}

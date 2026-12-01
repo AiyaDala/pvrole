@@ -1,0 +1,15 @@
+{
+  "run_id": "4c020273e4df",
+  "status": "insufficient",
+  "message": "信息不足：缺少角色目标或性格特征，请补充后再预测。",
+  "config_version": "2.0.0",
+  "provider": "mock",
+  "model_name": "deepseek-v4.1-flash",
+  "temperature": 0.2,
+  "simulate": "",
+  "retrieved": [],
+  "prompt": "",
+  "raw_answer": "",
+  "usage": {},
+  "parsed": null
+}
