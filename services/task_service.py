@@ -66,6 +66,10 @@ FAILURE_MESSAGES = {
         "任务输入未通过后端校验，未调用模型。请修改输入后重新发起。",
         ["edit_input"],
     ),
+    "prompt_injection": (
+        "检测到疑似提示注入指令，已拒绝本次请求，未调用模型。请使用普通场景描述重新输入。",
+        ["edit_input", "manual", "abandon"],
+    ),
     "server_restarted": (
         "服务重启导致任务中断，未完成的模型结果无法恢复。请重新发起任务。",
         ["retry", "use_rule", "manual"],

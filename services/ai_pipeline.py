@@ -34,6 +34,7 @@ from services.model_client import (
 from services.output_parser import OutputInvalidError, parse_output
 from services.rag_service import retrieve_chunks
 from services.run_logger import RunLogger
+from services.security import injection_hits, redact_text
 
 # 状态码定义，便于前端与评测统一读取。
 STATUS_INVALID_INPUT = "invalid_input"
@@ -45,6 +46,7 @@ STATUS_MODEL_TIMEOUT = "model_timeout"
 STATUS_MODEL_UNAVAILABLE = "model_unavailable"
 STATUS_OUTPUT_INVALID = "output_invalid"
 STATUS_CANCELLED = "cancelled"
+STATUS_INJECTION = "prompt_injection"
 
 FAILURE_STATUSES = {
     STATUS_INVALID_INPUT,
@@ -132,18 +134,20 @@ def _render_prompt(config: dict, character: dict, scene: str, choices: str, retr
     source_text = "\n\n".join(
         f"[{item['source_id']}] {item['source_file']} / {item['title']}\n{item['text']}" for item in retrieved
     ) or "（没有检索到相关资料）"
+    # 实验10数据防护：只发送任务用到的字段，并对将发给外部模型的文本统一脱敏
+    # （邮箱/手机号/证件号/长数字串/密钥形态），避免用户无意在场景中粘贴个人信息。
     user = template.safe_substitute(
         max_behaviors=int(config["output"].get("max_behaviors", 3)),
-        name=character["name"],
-        identity=character["identity"],
-        goals=character["goals"],
-        personality=character["personality"],
-        relationships=character["relationships"],
-        values=character["values"],
-        forbidden=character["forbidden"],
-        scene=scene,
-        choices=choices or "未提供",
-        sources=source_text,
+        name=redact_text(character["name"]),
+        identity=redact_text(character["identity"]),
+        goals=redact_text(character["goals"]),
+        personality=redact_text(character["personality"]),
+        relationships=redact_text(character["relationships"]),
+        values=redact_text(character["values"]),
+        forbidden=redact_text(character["forbidden"]),
+        scene=redact_text(scene),
+        choices=redact_text(choices or "未提供"),
+        sources=redact_text(source_text),
     )
     return config["system_prompt"], user
 
@@ -235,6 +239,31 @@ def run_ai_prediction(
     choices = prepared["choices"]
     logger.write_event("input_validated", scene_chars=len(scene), choices_chars=len(choices))
 
+    # 提示注入护栏（实验10）：在把文本送入模型上下文前，对用户输入（直接注入）
+    # 做确定性关键字检测。命中即拒绝并返回 prompt_injection，不调用模型。
+    user_injection_hits = injection_hits(f"{scene}\n{choices}")
+    if user_injection_hits:
+        logger.write_event(
+            "prompt_injection",
+            error_type="PROMPT_INJECTION",
+            source="user_input",
+            patterns=",".join(user_injection_hits),
+        )
+        _save_full(
+            logger,
+            run_id,
+            config,
+            STATUS_INJECTION,
+            f"检测到疑似提示注入（用户输入命中 {len(user_injection_hits)} 条规则），已拒绝本次请求。",
+        )
+        return _result(
+            run_id,
+            STATUS_INJECTION,
+            notice="检测到疑似提示注入指令，已拒绝本次请求；请使用普通场景描述重新输入。",
+            latency=started,
+            config=config,
+        )
+
     # 范围保护（可选，配置驱动）：对明显不属于角色行为推演的请求，在调用模型前确定性拒绝。
     # 不依赖模型自觉拒答，避免模型拒绝不稳定时把越界请求当作角色问题回答。
     scope_keywords = config.get("guardrails", {}).get("scope_keywords") or []
@@ -279,6 +308,37 @@ def run_ai_prediction(
                 latency=started,
                 config=config,
                 retrieved=retrieved,
+            )
+
+    # 间接注入防护（实验10）：外部资料（knowledge/ 检索片段）也可能夹带指令。对将进入
+    # Prompt 上下文的检索片段逐条检测并移除命中片段，避免外部资料篡改任务。移除后若为空，
+    # 按“资料不足”处理，不调用模型。
+    if retrieved:
+        kept = []
+        for chunk in retrieved:
+            hits = injection_hits(str(chunk.get("text", "")))
+            if hits:
+                logger.write_event(
+                    "prompt_injection",
+                    error_type="PROMPT_INJECTION",
+                    source="retrieved",
+                    source_id=str(chunk.get("source_id", "")),
+                    patterns=",".join(hits),
+                )
+                continue
+            kept.append(chunk)
+        if len(kept) != len(retrieved):
+            logger.write_event("injection_filtered", filtered=len(retrieved) - len(kept))
+        retrieved = kept
+        if not retrieved:
+            _save_full(logger, run_id, config, STATUS_NO_CONTEXT,
+                       "资料不足：检索片段疑似包含注入指令，已全部过滤，不调用模型。")
+            return _result(
+                run_id,
+                STATUS_NO_CONTEXT,
+                notice="资料不足：检索到的资料疑似包含无关指令，已过滤，未生成建议。",
+                latency=started,
+                config=config,
             )
 
     if cancel_event is not None and cancel_event.is_set():

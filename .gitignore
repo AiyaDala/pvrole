@@ -17,3 +17,10 @@ start_cloud.cmd
 # 实验9报告生成产物（md 为源；docx/pdf 由 report_render/build_lab9_word.py 生成/转换，仅交付学习通）
 实验9-Harness可靠性与迭代优化.docx
 实验9-Harness可靠性与迭代优化.pdf
+
+# 实验10：安全测试/回归的运行时产物（Trace/结果/临时知识库/e2e数据库）不提交；
+# 交付物是 md 源 + report_render/build_lab10_word.py 生成的 docx/pdf，仅交学习通。
+.lab10_runtime/
+rbp_*/
+实验10-AI软件安全风险分析与防护.docx
+实验10-AI软件安全风险分析与防护.pdf
