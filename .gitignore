@@ -3,8 +3,27 @@ __pycache__/
 data/*.db
 data/runs/
 evaluation/results_*.json
-report_render/lab7/*.png
+report_render/
 start_cloud.cmd
+
+# 实验报告生成脚本与课程指导书（仅交付学习通，不入源码仓库）
+build_report.py
+实验*.md
+实验*.docx
+实验*.pdf
+*.docx
+*.pdf
+
+# 运行时/评测临时产物（不入仓库）
+.lab4_runtime/
+.lab9_runtime/
+.lab10_runtime/
+.chrome-cdp/
+.chrome-tmp/
+evaluation/e2e_results.json
+evaluation/e2e_run.log
+evaluation/e2e_ui_final.png
+evaluation/lab9_judgments.json
 
 # 实验9运行时评测产物：Trace/日志/临时数据库不提交；三版本结果JSON与汇总(见 .lab9_runtime/*-results.json、lab9_summary.json、lab9_analysis.md)保留提交
 .lab9_runtime/traces/
