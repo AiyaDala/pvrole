@@ -1,6 +1,6 @@
 # 角色行为预测工具
 
-个人软件“角色行为预测工具”：帮助小说、剧本、桌游创作者在给定角色档案与场景时，推演出若干“有理由、有依据、有置信度”的可能行为，用以检查角色行为是否自洽。项目使用 Python 标准库、SQLite 和原生 HTML/CSS/JavaScript，无第三方运行依赖（报告生成与图片渲染除外）。
+个人软件“角色行为预测工具”：帮助小说、剧本、桌游创作者在给定角色档案与场景时，推演出若干“有理由、有依据、有置信度”的可能行为，用以检查角色行为是否自洽。项目使用 Python 标准库、SQLite 和原生 HTML/CSS/JavaScript，无第三方运行依赖。
 
 ## 功能概览
 
@@ -57,11 +57,8 @@ storage/database.py           SQLite 初始化、角色/任务/事件/保存结�
 templates/index.html          页面结构
 static/app.js、style.css      前端交互与样式
 config/ai_config.json         核心 AI 配置（模型/Prompt/参数，运行时读取）
-config/ai_config.*.json       历史实验配置快照（v1/lab5/lab9，仅评测脚本引用）
 config/integration.json       集成层配置（并发/去重/保留期/演示模拟开关）
 knowledge/                    允许使用的知识库资料
-evaluation/                   评测集、端到端测试与自测脚本
-evaluation/baseline.py        规则预测的评测封装（非 AI 基线，仅评测脚本使用）
 data/                         运行时生成的 SQLite 数据库与运行日志（已 gitignore）
 ```
 
@@ -84,24 +81,10 @@ data/                         运行时生成的 SQLite 数据库与运行日志
 
 - `config/ai_config.json`：运行时读取，集中模型名、Prompt、检索与输出校验参数；密钥与服务地址通过环境变量注入，不写入仓库。
 - `config/integration.json`：任务并发、去重窗口、数据保留期、轮询间隔与演示模拟开关；正式使用时可将 `demo.allow_simulation` 设 `false`。
-- `config/ai_config.*.json`：历史实验配置快照，仅供 `evaluation/` 下的评测脚本复现，不参与运行时。
 
 ## 数据与日志
 
 - `data/role_predictor.db`：角色、任务、任务事件、已保存结果（SQLite）。
 - `data/runs/`：运行日志，`runs.jsonl` 为摘要事件，`<run_id>.json` 为单次运行的完整中间结果；按保留期清理，均已被 `.gitignore` 忽略。
-
-## 评测
-
-`evaluation/` 下提供自测与评测脚本，例如：
-
-```bash
-python evaluation/test_pipeline.py   # 核心链路与基线自测（默认 mock）
-python evaluation/test_http.py       # HTTP 入口自测（默认 mock）
-python evaluation/test_e2e.py        # 端到端任务流自测
-python evaluation/run_eval.py --config config/ai_config.json --provider mock
-```
-
-`evaluation/baseline.py` 提供非 AI 基线封装；`cases*.json`、`results_*.json` 等为评测样例与历史结果。
 
 仓库：https://github.com/AiyaDala/pvrole
