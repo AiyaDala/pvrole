@@ -11,36 +11,12 @@
 from __future__ import annotations
 
 import json
-import re
 
+from services.json_utils import first_json_object
 from services.model_client import ModelClient
 
 VALID_CONSISTENCY = {"ok", "conflict", "uncertain"}
 VALID_SEVERITY = {"高", "中", "低"}
-
-
-def _first_json_object(text: str) -> str | None:
-    candidate = (text or "").strip()
-    if candidate.startswith("```"):
-        candidate = re.sub(r"^```[a-zA-Z]*\s*", "", candidate)
-        candidate = re.sub(r"\s*```$", "", candidate).strip()
-    try:
-        json.loads(candidate)
-        return candidate
-    except (ValueError, TypeError):
-        pass
-    start = candidate.find("{")
-    if start == -1:
-        return None
-    depth = 0
-    for index in range(start, len(candidate)):
-        if candidate[index] == "{":
-            depth += 1
-        elif candidate[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return candidate[start : index + 1]
-    return None
 
 
 def build_audit_messages(world_items: list[dict], items: list[dict]) -> tuple[str, str]:
@@ -69,7 +45,7 @@ def build_audit_messages(world_items: list[dict], items: list[dict]) -> tuple[st
 
 
 def parse_audit(text: str, valid_entry_ids: set[str], max_items: int) -> dict[int, dict]:
-    obj_text = _first_json_object(text)
+    obj_text = first_json_object(text)
     if obj_text is None:
         raise ValueError("审查输出不是 JSON")
     data = json.loads(obj_text)

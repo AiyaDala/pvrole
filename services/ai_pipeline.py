@@ -37,6 +37,8 @@ from services.run_logger import RunLogger
 from services.security import injection_hits, redact_text
 from services.world_book import select_world_chunks
 from services.consistency import check_world_consistency
+from services.character_utils import normalize_character
+from services.request_utils import validate_input as _shared_validate_input
 
 # 状态码定义，便于前端与评测统一读取。
 STATUS_INVALID_INPUT = "invalid_input"
@@ -70,58 +72,8 @@ class InputInvalidError(ValueError):
         self.code = code
 
 
-def _normalize_character(data: dict) -> dict:
-    character = data.get("character") or {}
-    values = character.get("values", character.get("values_text", ""))
-    forbidden = character.get(
-        "forbiddenActions",
-        character.get("forbidden_actions", character.get("forbidden", "")),
-    )
-    boundaries = character.get("boundaries", character.get("boundaries_text", ""))
-    if not str(boundaries).strip():
-        boundaries = "；".join(part for part in (str(values).strip(), str(forbidden).strip()) if part)
-    world_id = character.get("world_id")
-    try:
-        world_id = int(world_id) if world_id not in (None, "", 0, "0") else None
-    except (TypeError, ValueError):
-        world_id = None
-    return {
-        "name": str(character.get("name", "")).strip() or "该角色",
-        "identity": str(character.get("identity", "")).strip(),
-        "goals": str(character.get("goals", "")).strip(),
-        "personality": str(character.get("personality", "")).strip(),
-        "capabilities": str(character.get("capabilities", character.get("capabilities_text", ""))).strip(),
-        "relationships": str(character.get("relationships", "")).strip(),
-        "boundaries": str(boundaries).strip(),
-        "background": str(character.get("background", character.get("background_text", ""))).strip(),
-        "values": str(values).strip(),
-        "forbidden": str(forbidden).strip(),
-        "world_id": world_id,
-    }
-
-
-def _validate_input(scene: str, choices: str, secondary_goals: str, character: dict, limits: dict) -> str | None:
-    if not scene:
-        return "请输入当前场景或角色面临的问题"
-    if len(scene) > int(limits.get("scene_max_chars", 1000)):
-        return f"场景过长：最多 {limits['scene_max_chars']} 字"
-    if len(choices) > int(limits.get("choices_max_chars", 500)):
-        return f"候选选择过长：最多 {limits['choices_max_chars']} 字"
-    if len(secondary_goals) > int(limits.get("secondary_goals_max_chars", 200)):
-        return f"次要目标过长：最多 {limits['secondary_goals_max_chars']} 字"
-    trim_map = (
-        ("goals", "goals_max_chars"),
-        ("personality", "personality_max_chars"),
-        ("boundaries", "boundaries_max_chars"),
-        ("capabilities", "capabilities_max_chars"),
-        ("relationships", "relationships_max_chars"),
-        ("identity", "identity_max_chars"),
-        ("name", "name_max_chars"),
-    )
-    for key, limit_key in trim_map:
-        if limit_key in limits and character.get(key) and len(character[key]) > int(limits[limit_key]):
-            character[key] = character[key][: int(limits[limit_key])]
-    return None
+def _validate_input(scene: str, choices: str, secondary_goals: str, character: dict, limits: dict):
+    return _shared_validate_input(scene, choices, secondary_goals, character, limits)
 
 
 def prepare_request(data: dict, config: dict) -> dict:
@@ -129,24 +81,15 @@ def prepare_request(data: dict, config: dict) -> dict:
 
     HTTP 任务入口和端到端链路共用本函数，保证后端校验是唯一准入口径。
     """
-    character = _normalize_character(data)
+    character = normalize_character(data)
     scene = str(data.get("scene", "")).strip()
     choices = str(data.get("choices", "")).strip()
     secondary_goals = str(data.get("secondary_goals", data.get("secondaryGoal", ""))).strip()
 
-    invalid = _validate_input(scene, choices, secondary_goals, character, config["limits"])
-    if invalid:
-        raise InputInvalidError(invalid, STATUS_INVALID_INPUT)
-    if not character["personality"]:
-        raise InputInvalidError(
-            "信息不足：缺少性格特征，请补充后再预测。",
-            STATUS_INSUFFICIENT,
-        )
-    if not character["goals"] and not secondary_goals:
-        raise InputInvalidError(
-            "信息不足：请至少补充主要目标或次要目标之一，以便推演行为。",
-            STATUS_INSUFFICIENT,
-        )
+    problem = _validate_input(scene, choices, secondary_goals, character, config["limits"])
+    if problem:
+        code, message = problem
+        raise InputInvalidError(message, STATUS_INSUFFICIENT if code == "insufficient" else STATUS_INVALID_INPUT)
     return {"character": character, "scene": scene, "choices": choices, "secondary_goals": secondary_goals}
 
 

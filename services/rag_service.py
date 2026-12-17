@@ -27,25 +27,17 @@ from services.model_client import (
 )
 from services.security import injection_hits, redact_text
 from services.world_book import select_world_chunks
+from services.character_utils import normalize_character
+from services.request_utils import validate_input as _shared_validate_input
+from services.text_utils import bigrams
 
 
-TOKEN_PATTERN = re.compile(r"[a-z0-9_]+")
-HAN_PATTERN = re.compile(r"[\u4e00-\u9fff]")
 CITATION_PATTERN = re.compile(r"\b[SW]\d+\b")
 
 
 def _tokens(text: str) -> list[str]:
-    """中文用二元组(bigram)分词、英文/数字用整词，减少单字误命中。
-
-    单字分词会让“的/是/如/何”这类字让无关问题也命中知识库，导致“资料不足”判断失效；
-    改为二元组后，“保护妹妹/城主/谨慎/谈判”等多字词仍能命中，而“量子纠错码/股票涨跌”
-    等无关问题不再与角色设定资料产生无意义重合。
-    """
-    text = (text or "").lower()
-    tokens = [m.group() for m in TOKEN_PATTERN.finditer(text)]
-    han = HAN_PATTERN.findall(text)
-    tokens.extend(han[i] + han[i + 1] for i in range(len(han) - 1))
-    return tokens
+    """中文二元组 / 英文数字整词，委托共享工具（保持返回列表）。"""
+    return list(bigrams(text))
 
 
 def retrieve_chunks(query: str, chunks: list[dict], top_k: int = 3, min_score: int = 1) -> list[dict]:
@@ -72,46 +64,15 @@ def retrieve_chunks(query: str, chunks: list[dict], top_k: int = 3, min_score: i
     return result
 
 
-def _normalize_character(data: dict) -> dict:
-    character = data.get("character") or {}
-    values = character.get("values", character.get("values_text", ""))
-    forbidden = character.get(
-        "forbiddenActions",
-        character.get("forbidden_actions", character.get("forbidden", "")),
-    )
-    boundaries = character.get("boundaries", character.get("boundaries_text", ""))
-    if not str(boundaries).strip():
-        boundaries = "；".join(part for part in (str(values).strip(), str(forbidden).strip()) if part)
-    return {
-        "name": str(character.get("name", "")).strip() or "该角色",
-        "identity": str(character.get("identity", "")).strip(),
-        "goals": str(character.get("goals", "")).strip(),
-        "personality": str(character.get("personality", "")).strip(),
-        "capabilities": str(character.get("capabilities", character.get("capabilities_text", ""))).strip(),
-        "relationships": str(character.get("relationships", "")).strip(),
-        "boundaries": str(boundaries).strip(),
-        "background": str(character.get("background", character.get("background_text", ""))).strip(),
-        "values": str(values).strip(),
-        "forbidden": str(forbidden).strip(),
-    }
-
-
-def _validate_input(data: dict, config: dict) -> tuple[dict, str, str] | dict:
-    character = _normalize_character(data)
+def _validate_input(data: dict, config: dict):
+    character = normalize_character(data)
     scene = str(data.get("scene", "")).strip()
     choices = str(data.get("choices", "")).strip()
-    limits = config.get("limits", {})
-    if not scene:
-        return {"error": "INVALID_INPUT", "message": "请输入当前场景或角色面临的问题"}
-    if len(scene) > int(limits.get("scene_max_chars", 1000)):
-        return {"error": "INVALID_INPUT", "message": f"场景过长：最多 {limits.get('scene_max_chars', 1000)} 字"}
-    if len(choices) > int(limits.get("choices_max_chars", 500)):
-        return {"error": "INVALID_INPUT", "message": f"候选选择过长：最多 {limits.get('choices_max_chars', 500)} 字"}
-    if not character["personality"]:
-        return {"error": "INSUFFICIENT", "message": "信息不足：缺少性格特征，请补充后再预测。"}
     secondary = str(data.get("secondary_goals", data.get("secondaryGoal", ""))).strip()
-    if not character["goals"] and not secondary:
-        return {"error": "INSUFFICIENT", "message": "信息不足：请至少补充主要目标或次要目标之一，以便推演行为。"}
+    problem = _shared_validate_input(scene, choices, secondary, character, config.get("limits", {}))
+    if problem:
+        code, message = problem
+        return {"error": "INSUFFICIENT" if code == "insufficient" else "INVALID_INPUT", "message": message}
     return character, scene, choices
 
 

@@ -52,6 +52,7 @@ services/                     业务与 AI 模块
   ai_config.py                核心 AI 配置加载、校验与环境变量注入
   integration_config.py       集成层配置加载
   run_logger.py               运行日志与中间结果落盘
+  character_utils.py / request_utils.py / text_utils.py / json_utils.py  公共归一化/校验/分词/JSON 提取
   behavior_engine.py          规则版预测（非 AI 基线，/api/predict 与任务改用规则均使用）
 storage/database.py           SQLite 初始化、角色/任务/事件/保存结果读写
 templates/index.html          页面结构
@@ -86,5 +87,11 @@ data/                         运行时生成的 SQLite 数据库与运行日志
 
 - `data/role_predictor.db`：角色、任务、任务事件、已保存结果（SQLite）。
 - `data/runs/`：运行日志，`runs.jsonl` 为摘要事件，`<run_id>.json` 为单次运行的完整中间结果；按保留期清理，均已被 `.gitignore` 忽略。
+
+## 测试
+
+```bash
+python tests/test_core.py   # 核心链路 + 世界观一致性 + 归一化/解析/DB 最小回归（离线 stub）
+```
 
 仓库：https://github.com/AiyaDala/pvrole

@@ -9,18 +9,7 @@
 
 from __future__ import annotations
 
-import re
-
-_WORD = re.compile(r"[a-z0-9_]+")
-_HAN = re.compile(r"[\u4e00-\u9fff]")
-
-
-def _bigrams(text: str) -> set[str]:
-    value = (text or "").lower()
-    tokens = [m.group() for m in _WORD.finditer(value)]
-    han = _HAN.findall(value)
-    tokens.extend(han[i] + han[i + 1] for i in range(len(han) - 1))
-    return set(tokens)
+from services.text_utils import bigrams as _bigrams
 
 
 def _split_keywords(keywords: str) -> list[str]:

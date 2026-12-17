@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import re
 
+from services.json_utils import first_json_object as _first_json_object
+
 
 VALID_CONFIDENCE = {"高", "中", "低"}
 VALID_STATUS = {"ok", "insufficient", "out_of_scope"}
@@ -18,37 +20,6 @@ VALID_STATUS = {"ok", "insufficient", "out_of_scope"}
 
 class OutputInvalidError(ValueError):
     """模型输出不符合约定格式。"""
-
-
-def _strip_fences(text: str) -> str:
-    text = text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-        text = text.strip()
-    return text
-
-
-def _first_json_object(text: str) -> str | None:
-    """尝试从整段或首尾括号截取一个JSON对象，找不到返回None。"""
-    candidate = _strip_fences(text)
-    try:
-        json.loads(candidate)
-        return candidate
-    except (ValueError, TypeError):
-        pass
-    start = candidate.find("{")
-    if start == -1:
-        return None
-    depth = 0
-    for idx in range(start, len(candidate)):
-        if candidate[idx] == "{":
-            depth += 1
-        elif candidate[idx] == "}":
-            depth -= 1
-            if depth == 0:
-                return candidate[start : idx + 1]
-    return None
 
 
 def _lenient_parse(text: str, max_behaviors: int) -> dict:
