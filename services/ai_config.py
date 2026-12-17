@@ -50,9 +50,20 @@ def load_config(project_root: Path, path: Path | None = None) -> dict:
 
     limits.setdefault("scene_max_chars", 1000)
     limits.setdefault("choices_max_chars", 500)
-    limits.setdefault("goal_max_chars", 200)
+    limits.setdefault("secondary_goals_max_chars", 200)
+    limits.setdefault("name_max_chars", 50)
+    limits.setdefault("identity_max_chars", 100)
+    limits.setdefault("goals_max_chars", 200)
     limits.setdefault("personality_max_chars", 200)
-    limits.setdefault("forbidden_max_chars", 200)
+    limits.setdefault("capabilities_max_chars", 300)
+    limits.setdefault("relationships_max_chars", 200)
+    limits.setdefault("boundaries_max_chars", 200)
+    limits.setdefault("background_max_chars", 300)
+
+    world = raw.setdefault("world", {})
+    world.setdefault("always_on_max_count", 5)
+    world.setdefault("always_on_max_chars", 1500)
+    world.setdefault("retrieval_top_k", 3)
 
     # 密钥和服务地址从环境变量读取，绝不进入配置或日志。
     model["provider"] = os.getenv("AI_PROVIDER", model.get("provider", "cloud")).lower()

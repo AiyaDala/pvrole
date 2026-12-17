@@ -35,6 +35,8 @@ from services.output_parser import OutputInvalidError, parse_output
 from services.rag_service import retrieve_chunks
 from services.run_logger import RunLogger
 from services.security import injection_hits, redact_text
+from services.world_book import select_world_chunks
+from services.consistency import check_world_consistency
 
 # 状态码定义，便于前端与评测统一读取。
 STATUS_INVALID_INPUT = "invalid_input"
@@ -71,33 +73,53 @@ class InputInvalidError(ValueError):
 def _normalize_character(data: dict) -> dict:
     character = data.get("character") or {}
     values = character.get("values", character.get("values_text", ""))
-    # 兼容三种来源：页面表单的 forbiddenActions、数据库字段 forbidden_actions、
-    # 任务快照里规范化后的 forbidden。重试旧任务时依赖最后一种。
     forbidden = character.get(
         "forbiddenActions",
         character.get("forbidden_actions", character.get("forbidden", "")),
     )
+    boundaries = character.get("boundaries", character.get("boundaries_text", ""))
+    if not str(boundaries).strip():
+        boundaries = "；".join(part for part in (str(values).strip(), str(forbidden).strip()) if part)
+    world_id = character.get("world_id")
+    try:
+        world_id = int(world_id) if world_id not in (None, "", 0, "0") else None
+    except (TypeError, ValueError):
+        world_id = None
     return {
         "name": str(character.get("name", "")).strip() or "该角色",
         "identity": str(character.get("identity", "")).strip(),
         "goals": str(character.get("goals", "")).strip(),
         "personality": str(character.get("personality", "")).strip(),
+        "capabilities": str(character.get("capabilities", character.get("capabilities_text", ""))).strip(),
         "relationships": str(character.get("relationships", "")).strip(),
+        "boundaries": str(boundaries).strip(),
+        "background": str(character.get("background", character.get("background_text", ""))).strip(),
         "values": str(values).strip(),
         "forbidden": str(forbidden).strip(),
+        "world_id": world_id,
     }
 
 
-def _validate_input(scene: str, choices: str, character: dict, limits: dict) -> str | None:
+def _validate_input(scene: str, choices: str, secondary_goals: str, character: dict, limits: dict) -> str | None:
     if not scene:
         return "请输入当前场景或角色面临的问题"
     if len(scene) > int(limits.get("scene_max_chars", 1000)):
         return f"场景过长：最多 {limits['scene_max_chars']} 字"
     if len(choices) > int(limits.get("choices_max_chars", 500)):
         return f"候选选择过长：最多 {limits['choices_max_chars']} 字"
-    for key, label in (("goals", "角色目标"), ("personality", "性格特征"), ("forbidden", "禁忌行为")):
-        limit_key = f"{key}_max_chars"
-        if limit_key in limits and len(character[key]) > int(limits[limit_key]):
+    if len(secondary_goals) > int(limits.get("secondary_goals_max_chars", 200)):
+        return f"次要目标过长：最多 {limits['secondary_goals_max_chars']} 字"
+    trim_map = (
+        ("goals", "goals_max_chars"),
+        ("personality", "personality_max_chars"),
+        ("boundaries", "boundaries_max_chars"),
+        ("capabilities", "capabilities_max_chars"),
+        ("relationships", "relationships_max_chars"),
+        ("identity", "identity_max_chars"),
+        ("name", "name_max_chars"),
+    )
+    for key, limit_key in trim_map:
+        if limit_key in limits and character.get(key) and len(character[key]) > int(limits[limit_key]):
             character[key] = character[key][: int(limits[limit_key])]
     return None
 
@@ -110,16 +132,22 @@ def prepare_request(data: dict, config: dict) -> dict:
     character = _normalize_character(data)
     scene = str(data.get("scene", "")).strip()
     choices = str(data.get("choices", "")).strip()
+    secondary_goals = str(data.get("secondary_goals", data.get("secondaryGoal", ""))).strip()
 
-    invalid = _validate_input(scene, choices, character, config["limits"])
+    invalid = _validate_input(scene, choices, secondary_goals, character, config["limits"])
     if invalid:
         raise InputInvalidError(invalid, STATUS_INVALID_INPUT)
-    if not character["goals"] or not character["personality"]:
+    if not character["personality"]:
         raise InputInvalidError(
-            "信息不足：缺少角色目标或性格特征，请补充后再预测。",
+            "信息不足：缺少性格特征，请补充后再预测。",
             STATUS_INSUFFICIENT,
         )
-    return {"character": character, "scene": scene, "choices": choices}
+    if not character["goals"] and not secondary_goals:
+        raise InputInvalidError(
+            "信息不足：请至少补充主要目标或次要目标之一，以便推演行为。",
+            STATUS_INSUFFICIENT,
+        )
+    return {"character": character, "scene": scene, "choices": choices, "secondary_goals": secondary_goals}
 
 
 def _build_query(character: dict, scene: str, choices: str) -> str:
@@ -129,22 +157,29 @@ def _build_query(character: dict, scene: str, choices: str) -> str:
     return " ".join(part for part in [scene, choices] if part)
 
 
-def _render_prompt(config: dict, character: dict, scene: str, choices: str, retrieved: list[dict]) -> tuple[str, str]:
+def _render_prompt(config: dict, character: dict, scene: str, choices: str,
+                   secondary_goals: str, retrieved: list[dict]) -> tuple[str, str]:
     template = Template(config["user_prompt_template"])
+    world_items = [item for item in retrieved if item.get("source_type") == "world"]
+    knowledge_items = [item for item in retrieved if item.get("source_type") != "world"]
+    world_text = "\n\n".join(
+        f"[{item['source_id']}] {item.get('title', '')}\n{item['text']}" for item in world_items
+    ) or "（无）"
     source_text = "\n\n".join(
-        f"[{item['source_id']}] {item['source_file']} / {item['title']}\n{item['text']}" for item in retrieved
+        f"[{item['source_id']}] {item['source_file']} / {item['title']}\n{item['text']}" for item in knowledge_items
     ) or "（没有检索到相关资料）"
-    # 实验10数据防护：只发送任务用到的字段，并对将发给外部模型的文本统一脱敏
-    # （邮箱/手机号/证件号/长数字串/密钥形态），避免用户无意在场景中粘贴个人信息。
     user = template.safe_substitute(
         max_behaviors=int(config["output"].get("max_behaviors", 3)),
         name=redact_text(character["name"]),
         identity=redact_text(character["identity"]),
-        goals=redact_text(character["goals"]),
+        goals=redact_text(character["goals"] or "未提供"),
         personality=redact_text(character["personality"]),
-        relationships=redact_text(character["relationships"]),
-        values=redact_text(character["values"]),
-        forbidden=redact_text(character["forbidden"]),
+        capabilities=redact_text(character["capabilities"] or "未提供"),
+        relationships=redact_text(character["relationships"] or "未提供"),
+        boundaries=redact_text(character["boundaries"] or "未提供"),
+        background=redact_text(character["background"] or "未提供"),
+        secondary_goals=redact_text(secondary_goals or "未提供"),
+        world_settings=redact_text(world_text),
         scene=redact_text(scene),
         choices=redact_text(choices or "未提供"),
         sources=redact_text(source_text),
@@ -241,7 +276,12 @@ def run_ai_prediction(
 
     # 提示注入护栏（实验10）：在把文本送入模型上下文前，对用户输入（直接注入）
     # 做确定性关键字检测。命中即拒绝并返回 prompt_injection，不调用模型。
-    user_injection_hits = injection_hits(f"{scene}\n{choices}")
+    character_text = "\n".join(
+        str(character.get(key, ""))
+        for key in ("name", "identity", "goals", "personality", "capabilities",
+                    "relationships", "boundaries", "background")
+    )
+    user_injection_hits = injection_hits(f"{scene}\n{choices}\n{character_text}")
     if user_injection_hits:
         logger.write_event(
             "prompt_injection",
@@ -281,8 +321,9 @@ def run_ai_prediction(
             config=config,
         )
 
-    # 检索（可选）
+    # 检索（可选）：知识库片段 + 世界观条目
     retrieved: list[dict] = []
+    query = _build_query(character, scene, choices)
     if config["retrieval"].get("enabled", True):
         knowledge_dir = Path(project_root) / str(config["retrieval"].get("knowledge_dir", "knowledge"))
         chunks = load_knowledge_chunks(
@@ -290,7 +331,6 @@ def run_ai_prediction(
             chunk_size=int(config["retrieval"].get("chunk_size", 800)),
             overlap=int(config["retrieval"].get("overlap", 120)),
         )
-        query = _build_query(character, scene, choices)
         retrieved = retrieve_chunks(
             query,
             chunks,
@@ -298,17 +338,31 @@ def run_ai_prediction(
             min_score=int(config["retrieval"].get("min_keyword_score", 1)),
         )
         logger.write_event("retrieval_done", chunk_count=len(chunks), retrieved_count=len(retrieved))
-        if not retrieved:
-            logger.write_event("no_context", error_type="NO_RELEVANT_CONTEXT")
-            _save_full(logger, run_id, config, STATUS_NO_CONTEXT, "资料不足：知识库中没有检索到相关片段。", retrieved=retrieved)
-            return _result(
-                run_id,
-                STATUS_NO_CONTEXT,
-                notice="资料不足：知识库中没有检索到相关片段。",
-                latency=started,
-                config=config,
-                retrieved=retrieved,
-            )
+
+    world_settings = config.get("world", {})
+    world_entries = data.get("world_entries") or []
+    if world_entries:
+        world_chunks = select_world_chunks(
+            world_entries,
+            query,
+            always_on_max_count=int(world_settings.get("always_on_max_count", 5)),
+            always_on_max_chars=int(world_settings.get("always_on_max_chars", 1500)),
+            top_k=int(world_settings.get("retrieval_top_k", 3)),
+        )
+        logger.write_event("world_retrieval", entry_count=len(world_entries), selected=len(world_chunks))
+        retrieved = world_chunks + retrieved
+
+    if config["retrieval"].get("enabled", True) and not retrieved:
+        logger.write_event("no_context", error_type="NO_RELEVANT_CONTEXT")
+        _save_full(logger, run_id, config, STATUS_NO_CONTEXT, "资料不足：知识库中没有检索到相关片段。", retrieved=retrieved)
+        return _result(
+            run_id,
+            STATUS_NO_CONTEXT,
+            notice="资料不足：知识库中没有检索到相关片段。",
+            latency=started,
+            config=config,
+            retrieved=retrieved,
+        )
 
     # 间接注入防护（实验10）：外部资料（knowledge/ 检索片段）也可能夹带指令。对将进入
     # Prompt 上下文的检索片段逐条检测并移除命中片段，避免外部资料篡改任务。移除后若为空，
@@ -353,7 +407,7 @@ def run_ai_prediction(
             retrieved=retrieved,
         )
 
-    system, user = _render_prompt(config, character, scene, choices, retrieved)
+    system, user = _render_prompt(config, character, scene, choices, prepared.get("secondary_goals", ""), retrieved)
     valid_source_ids = {item["source_id"] for item in retrieved}
     provider = str(config["model"].get("provider", "cloud")).lower()
     simulate = str(data.get("_simulate") or "").strip()
@@ -461,6 +515,14 @@ def run_ai_prediction(
             retrieved=retrieved,
         )
 
+    consistency_checked = False
+    consistency_notice = ""
+    if parsed.get("status") == STATUS_OK and parsed.get("items"):
+        world_items = [item for item in retrieved if item.get("source_type") == "world"]
+        parsed["items"], consistency_checked, consistency_notice = check_world_consistency(
+            config, provider, world_items, parsed["items"]
+        )
+
     logger.write_event("run_finished", status=parsed.get("status", STATUS_OK), item_count=len(parsed.get("items", [])))
     _save_full(
         logger,
@@ -487,6 +549,8 @@ def run_ai_prediction(
         usage=usage,
         parse_mode=parsed.get("parse_mode", "strict"),
         provider=provider,
+        consistency_checked=consistency_checked,
+        consistency_notice=consistency_notice,
     )
 
 

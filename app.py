@@ -30,11 +30,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from services.ai_config import load_config
-from services.ai_pipeline import run_ai_prediction
 from services.behavior_engine import predict_behaviors
 from services.rag_service import answer_question
 from services.task_service import TaskError, TaskManager
-from storage.database import CharacterRepository, TaskRepository
+from storage.database import CharacterRepository, TaskRepository, WorldRepository
 
 ROOT = Path(__file__).parent
 HOST = os.getenv("RBP_HOST", "127.0.0.1")
@@ -44,21 +43,8 @@ MAX_BODY_BYTES = 64 * 1024
 
 repository = CharacterRepository(DB_PATH)
 task_repository = TaskRepository(DB_PATH)
-task_manager = TaskManager(ROOT, task_repository, repository)
-
-# /api/ai 的业务状态（result["status"]）到HTTP状态码的映射：
-# 输入错误用400，超时用504，模型不可用用503，输出不合法用502，其余（ok/insufficient/
-# out_of_scope/no_relevant_context）都是链路正常完成，返回200。
-_AI_STATUS_HTTP = {
-    "invalid_input": 400,
-    "model_timeout": 504,
-    "model_unavailable": 503,
-    "output_invalid": 502,
-}
-
-
-def _ai_http_status(result: dict) -> int:
-    return _AI_STATUS_HTTP.get(result.get("status"), 200)
+world_repository = WorldRepository(DB_PATH)
+task_manager = TaskManager(ROOT, task_repository, repository, world_repository=world_repository)
 
 
 def _error_payload(exc: TaskError) -> dict:
@@ -134,6 +120,16 @@ class RolePredictorHandler(BaseHTTPRequestHandler):
                 return self._send_file(ROOT / "static" / "app.js", "application/javascript; charset=utf-8")
             if path == "/api/characters":
                 return self._send_json({"items": repository.list_all()})
+            if segments[:2] == ["api", "worlds"]:
+                if len(segments) == 2:
+                    return self._send_json({"items": world_repository.list_all()})
+                if len(segments) == 3:
+                    world = world_repository.get(segments[2])
+                    if not world:
+                        return self._send_json({"error": "世界不存在", "code": "not_found"}, 404)
+                    return self._send_json({"item": world})
+                if len(segments) == 4 and segments[3] == "entries":
+                    return self._send_json({"items": world_repository.list_entries(segments[2])})
             if path == "/api/meta":
                 return self._send_json({"meta": task_manager.meta()})
             if path == "/api/saved-results":
@@ -166,18 +162,32 @@ class RolePredictorHandler(BaseHTTPRequestHandler):
             if path == "/api/characters":
                 character = repository.create(data)
                 return self._send_json({"item": character}, 201)
+            if segments[:2] == ["api", "worlds"]:
+                if len(segments) == 2:
+                    world = world_repository.create(data)
+                    return self._send_json({"item": world}, 201)
+                if len(segments) == 4 and segments[3] == "entries":
+                    entry = world_repository.create_entry(segments[2], data)
+                    return self._send_json({"item": entry}, 201)
+                if len(segments) == 5 and segments[3] == "entries":
+                    entry = world_repository.update_entry(segments[2], segments[4], data)
+                    return self._send_json({"item": entry})
             if path == "/api/predict":
                 result = predict_behaviors(data)
                 return self._send_json({"result": result})
             if path == "/api/rag":
                 # RAG接口默认调用云端模型；未配置密钥时返回可读错误，不会静默伪造模型结果。
                 result = answer_question(data, ROOT)
-                status = 200 if "error" not in result else 503
+                error_code = result.get("error")
+                if not error_code:
+                    status = 200
+                elif error_code in ("INVALID_INPUT", "INSUFFICIENT", "PROMPT_INJECTION"):
+                    status = 400
+                elif error_code in ("NO_RELEVANT_CONTEXT", "CITATION_INVALID", "CITATION_MISSING"):
+                    status = 200  # 链路完成；页面需要显示资料不足/引用不可靠提示
+                else:
+                    status = 503
                 return self._send_json(result, status)
-            if path == "/api/ai":
-                # 实验7保留的一次性调用入口：校验->检索->Prompt->模型->输出校验->记录。
-                result = run_ai_prediction(data, ROOT)
-                return self._send_json(result, _ai_http_status(result))
             if path == "/api/ai/tasks/cleanup":
                 return self._send_json({"cleanup": task_manager.cleanup()})
             if segments[:3] == ["api", "ai", "tasks"]:
@@ -219,6 +229,17 @@ class RolePredictorHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
         segments = self._segments(path)
         try:
+            if segments[:2] == ["api", "worlds"]:
+                if len(segments) == 3:
+                    deleted = world_repository.delete(segments[2])
+                    if not deleted:
+                        return self._send_json({"error": "世界不存在", "code": "not_found"}, 404)
+                    return self._send_json({"deleted": True})
+                if len(segments) == 5 and segments[3] == "entries":
+                    deleted = world_repository.delete_entry(segments[2], segments[4])
+                    if not deleted:
+                        return self._send_json({"error": "条目不存在", "code": "not_found"}, 404)
+                    return self._send_json({"deleted": True})
             if segments[:3] == ["api", "ai", "tasks"] and len(segments) == 4:
                 client_id = self._client_id(query)
                 return self._send_json(task_manager.delete_task(client_id, segments[3]))

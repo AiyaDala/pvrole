@@ -30,7 +30,7 @@ from services.ai_pipeline import (
 from services.behavior_engine import predict_behaviors
 from services.integration_config import load_integration_config
 from services.run_logger import RunLogger
-from storage.database import CharacterRepository, TaskRepository, utc_now
+from storage.database import CharacterRepository, TaskRepository, WorldRepository, utc_now
 
 logger = logging.getLogger("role_predictor.task")
 
@@ -116,6 +116,7 @@ def _request_key(prepared: dict) -> str:
         "character": prepared["character"],
         "scene": prepared["scene"],
         "choices": prepared["choices"],
+        "secondary_goals": prepared.get("secondary_goals", ""),
     }
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
@@ -123,10 +124,11 @@ def _request_key(prepared: dict) -> str:
 
 class TaskManager:
     def __init__(self, project_root, task_repository: TaskRepository, character_repository: CharacterRepository,
-                 integration_config: dict | None = None):
+                 integration_config: dict | None = None, world_repository: WorldRepository | None = None):
         self.root = project_root
         self.repo = task_repository
         self.characters = character_repository
+        self.worlds = world_repository
         self.config = integration_config or load_integration_config(project_root)
         self.task_settings = self.config["task"]
         self.saved_settings = self.config["saved_results"]
@@ -174,11 +176,22 @@ class TaskManager:
                     "character": character,
                     "scene": data.get("scene", ""),
                     "choices": data.get("choices", ""),
+                    "secondary_goals": data.get("secondary_goals", data.get("secondaryGoal", "")),
                 },
                 ai_config,
             )
         except InputInvalidError as exc:
             raise TaskError(exc.code, str(exc), 400, ["edit_input"]) from exc
+
+        world_id = prepared["character"].get("world_id")
+        world_entries: list[dict] = []
+        world_name = ""
+        if world_id not in (None, "", 0, "0") and self.worlds:
+            world = self.worlds.get(int(world_id))
+            if world:
+                world_name = world["name"]
+                world_entries = self.worlds.entries_for_world(int(world_id))
+        prepared["world_entries"] = world_entries
 
         simulate = str(data.get("simulate") or "").strip()
         if simulate:
@@ -245,6 +258,9 @@ class TaskManager:
                     "character_name": prepared["character"]["name"],
                     "scene": prepared["scene"],
                     "choices": prepared["choices"],
+                    "secondary_goals": prepared.get("secondary_goals", ""),
+                    "world_id": world_id,
+                    "world_name": world_name,
                 },
                 "simulate": simulate,
                 "provider": ai_config["model"].get("provider", "cloud"),
@@ -286,9 +302,12 @@ class TaskManager:
                     "identity": row["identity"],
                     "goals": row["goals"],
                     "personality": row["personality"],
+                    "capabilities": row["capabilities_text"],
                     "relationships": row["relationships"],
+                    "boundaries": row["boundaries_text"],
                     "values": row["values_text"],
                     "forbiddenActions": row["forbidden_actions"],
+                    "world_id": row["world_id"],
                 },
                 character_id,
             )
@@ -336,6 +355,8 @@ class TaskManager:
                         "notice": result.get("notice", ""),
                         "items": result.get("items", []),
                         "parse_mode": result.get("parse_mode", ""),
+                        "consistency_checked": result.get("consistency_checked"),
+                        "consistency_notice": result.get("consistency_notice", ""),
                     },
                     retrieved=self._public_sources(result.get("retrieved_chunks")),
                     usage=result.get("usage") or {},
@@ -408,6 +429,8 @@ class TaskManager:
                     "title": item.get("title", ""),
                     "text": item.get("text", ""),
                     "score": item.get("score"),
+                    "source_type": item.get("source_type", ""),
+                    "category": item.get("category", ""),
                 }
             )
         return sources
@@ -457,6 +480,9 @@ class TaskManager:
                 "character": input_data.get("character"),
                 "scene": task.get("scene", ""),
                 "choices": task.get("choices", ""),
+                "secondary_goals": input_data.get("secondary_goals", ""),
+                "world_id": input_data.get("world_id"),
+                "world_name": input_data.get("world_name", ""),
             },
             "request_key": task.get("request_key", ""),
             "provider": task.get("provider", ""),
@@ -473,6 +499,8 @@ class TaskManager:
             "notice": result.get("notice") or (error["message"] if error else ""),
             "items": items if status in (STATUS_SUCCEEDED, STATUS_SAVED, STATUS_MANUAL) else [],
             "sources": task.get("retrieved") or [],
+            "consistency_checked": result.get("consistency_checked"),
+            "consistency_notice": result.get("consistency_notice", ""),
             "usage": task.get("usage") or {},
             "error": error,
             "saved_result": saved,
@@ -587,6 +615,8 @@ class TaskManager:
             note=note,
             character_name=task["character_name"],
             scene=task["scene"],
+            consistency_checked=bool((task.get("result") or {}).get("consistency_checked")),
+            consistency_notice=str((task.get("result") or {}).get("consistency_notice") or ""),
         )
         if not self.repo.mark_saved(
             task["task_id"], detail=f"用户已保存结果（{origin}，{len(items)} 条）"
@@ -611,6 +641,8 @@ class TaskManager:
             note=note,
             character_name=task["character_name"],
             scene=task["scene"],
+            consistency_checked=False,
+            consistency_notice="人工处理（未做一致性检查）",
         )
         if not self.repo.mark_manual(
             task["task_id"], detail=f"已转人工处理并保存（{len(items)} 条）"
@@ -643,6 +675,8 @@ class TaskManager:
             note="采用规则建议（非 AI 基线），由用户确认",
             character_name=task["character_name"],
             scene=task["scene"],
+            consistency_checked=False,
+            consistency_notice="规则建议（非 AI），未做一致性检查",
         )
         if not self.repo.mark_manual(
             task["task_id"], detail="用户改用规则建议（非 AI 基线）并保存"
@@ -684,6 +718,8 @@ class TaskManager:
             note=f"采用任务 {source_task_id} 的缓存结果（生成于 {source.get('created_at')}），可能已过期",
             character_name=task["character_name"],
             scene=task["scene"],
+            consistency_checked=bool(source_result.get("consistency_checked")),
+            consistency_notice=str(source_result.get("consistency_notice") or ""),
         )
         if not self.repo.mark_manual(
             task["task_id"],
@@ -793,12 +829,37 @@ class TaskManager:
                     400,
                     ["edit_result"],
                 )
-            cleaned.append(
-                {
-                    "behavior": behavior,
-                    "reason": reason,
-                    "confidence": confidence,
-                    "sources": sources,
-                }
-            )
+            consistency = str(item.get("consistency") or "").strip()
+            conflicts = []
+            if consistency == "conflict":
+                for conflict in item.get("conflicts") or []:
+                    if not isinstance(conflict, dict):
+                        continue
+                    entry_id = str(conflict.get("entry_id") or "").strip()
+                    if entry_id not in allowed_sources:
+                        continue
+                    severity = str(conflict.get("severity") or "中").strip()
+                    if severity not in ("高", "中", "低"):
+                        severity = "中"
+                    conflicts.append(
+                        {
+                            "entry_id": entry_id,
+                            "severity": severity,
+                            "why": str(conflict.get("why") or "").strip()[:200],
+                        }
+                    )
+                if not conflicts:
+                    consistency = "uncertain"
+            elif consistency not in ("ok", "uncertain"):
+                consistency = ""
+            cleaned_item = {
+                "behavior": behavior,
+                "reason": reason,
+                "confidence": confidence,
+                "sources": sources,
+            }
+            if consistency:
+                cleaned_item["consistency"] = consistency
+                cleaned_item["conflicts"] = conflicts if consistency == "conflict" else []
+            cleaned.append(cleaned_item)
         return cleaned

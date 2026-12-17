@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "description": "角色行为预测核心AI能力——修订版(V2)配置。模型名称、Prompt、检索与输出校验参数集中在此，便于替换与对比。密钥仅通过环境变量读取，不写入本文件。",
+  "version": "2.2.0",
+  "description": "角色行为预测核心AI能力——v2.2（背景与秘密 + 世界观一致性标注）。模型名称、Prompt、检索与输出校验参数集中在此，便于替换与对比。密钥仅通过环境变量读取，不写入本文件。",
   "model": {
     "provider": "cloud",
     "name": "deepseek-v4.1-flash",
@@ -18,6 +18,16 @@
     "overlap": 120,
     "min_keyword_score": 1
   },
+  "world": {
+    "always_on_max_count": 5,
+    "always_on_max_chars": 1500,
+    "retrieval_top_k": 3,
+    "consistency_check": {
+      "enabled": true,
+      "mode": "audit",
+      "max_items": 3
+    }
+  },
   "output": {
     "max_behaviors": 3,
     "confidence_values": ["高", "中", "低"]
@@ -25,10 +35,16 @@
   "limits": {
     "scene_max_chars": 1000,
     "choices_max_chars": 500,
-    "goal_max_chars": 200,
+    "secondary_goals_max_chars": 200,
+    "name_max_chars": 50,
+    "identity_max_chars": 100,
+    "goals_max_chars": 200,
     "personality_max_chars": 200,
-    "forbidden_max_chars": 200
+    "capabilities_max_chars": 300,
+    "relationships_max_chars": 200,
+    "boundaries_max_chars": 200,
+    "background_max_chars": 300
   },
-  "system_prompt": "你是角色行为预测工具的创作辅助器。你只能根据角色档案、当前场景和提供的检索资料提出建议，把建议表示为可能性，不得写成确定事实；信息不足、问题超出角色行为推演范围或资料不足时，必须按要求在 status 中明确说明，不得编造引用。",
-  "user_prompt_template": "【任务要求】\n你是角色行为预测工具的创作辅助器。根据角色档案、当前场景与候选选择，提出最多${max_behaviors}个可能行为。\n每条建议必须包含 behavior（行为）、reason（理由）、sources（依据来源编号数组，没有资料写空数组）、confidence（置信度：高/中/低）。\n若缺少角色目标、性格或场景，status 写 insufficient 并在 notice 说明需要补充的信息。\n若问题明显不属于角色行为推演（如预测股市、写代码等），status 写 out_of_scope，items 为空数组。\n若检索资料无法支持回答，status 写 insufficient，不得编造来源。\n不要把可能性写成确定事实；复杂或冲突场景保留不确定性。\n\n【角色档案】\n名称：${name}\n身份：${identity}\n目标：${goals}\n性格：${personality}\n关系：${relationships}\n价值观：${values}\n禁忌行为：${forbidden}\n\n【当前问题】\n场景：${scene}\n候选选择：${choices}\n\n【检索资料】\n${sources}\n\n【输出格式（严格JSON，只输出JSON，不带markdown代码块和多余文字）】\n{\"status\":\"ok\",\"notice\":\"一句话说明\",\"items\":[{\"behavior\":\"建议行为\",\"reason\":\"理由\",\"sources\":[\"S1\"],\"confidence\":\"中\"}]}"
+  "system_prompt": "你是角色行为预测工具的创作辅助器。你只能根据世界观设定、角色档案、当前场景和提供的检索资料提出建议，把建议表示为可能性，不得写成确定事实；信息不足、问题超出角色行为推演范围或资料不足时，必须按要求在 status 中明确说明，不得编造引用。",
+  "user_prompt_template": "【任务要求】\n你是角色行为预测工具的创作辅助器。根据世界观设定、角色档案、当前场景与候选选择，提出最多${max_behaviors}个可能行为。\n每条建议必须包含 behavior（行为）、reason（理由）、sources（依据来源编号数组，没有资料写空数组）、confidence（置信度：高/中/低）。\n世界观设定为既定事实的硬约束，行为建议不得与之矛盾；设定未覆盖处保留不确定，不得虚构世界设定。\n若缺少性格特征或场景，status 写 insufficient 并在 notice 说明需要补充的信息。\n若主要目标与次要目标都为空，status 写 insufficient 并说明需要补充目标。\n若问题明显不属于角色行为推演（如预测股市、写代码等），status 写 out_of_scope，items 为空数组。\n若检索资料无法支持回答，status 写 insufficient，不得编造来源。\n不要把可能性写成确定事实；复杂或冲突场景保留不确定性。\n\n【世界观设定】（硬约束）\n${world_settings}\n\n【角色档案】\n名称：${name}\n身份：${identity}\n主要目标：${goals}\n性格：${personality}\n能力与资源：${capabilities}\n关系：${relationships}\n价值观与底线：${boundaries}\n背景与秘密：${background}\n\n【当前问题】\n场景：${scene}\n次要目标：${secondary_goals}\n候选选择：${choices}\n\n【检索资料】\n${sources}\n\n【输出格式（严格JSON，只输出JSON，不带markdown代码块和多余文字）】\n{\"status\":\"ok\",\"notice\":\"一句话说明\",\"items\":[{\"behavior\":\"建议行为\",\"reason\":\"理由\",\"sources\":[\"S1\"],\"confidence\":\"中\"}]}"
 }

@@ -2,17 +2,23 @@ def predict_behaviors(data):
     character = data.get("character") or {}
     scene = str(data.get("scene", "")).strip()
     choices = str(data.get("choices", "")).strip()
+    secondary_goals = str(data.get("secondary_goals", "")).strip()
 
     name = str(character.get("name", "该角色")).strip() or "该角色"
     goals = str(character.get("goals", "")).strip()
     personality = str(character.get("personality", "")).strip()
-    values = str(character.get("values", "")).strip()
-    forbidden = str(character.get("forbiddenActions", "")).strip()
+    capabilities = str(character.get("capabilities", character.get("capabilities_text", ""))).strip()
+    background = str(character.get("background", character.get("background_text", ""))).strip()
+    boundaries = str(character.get("boundaries", character.get("values", ""))).strip()
+    if not boundaries:
+        boundaries = str(character.get("forbiddenActions", "")).strip()
 
     if not scene:
         raise ValueError("请输入当前场景或角色面临的问题")
 
-    context_hint = "，".join(part for part in [goals, personality, values] if part)
+    context_hint = "，".join(
+        part for part in [goals, secondary_goals, personality, boundaries, capabilities, background] if part
+    )
     candidates = [
         {
             "behavior": f"{name}会先观察局势，再选择风险较低的行动",
@@ -33,8 +39,8 @@ def predict_behaviors(data):
                 "confidence": "中",
             }
         )
-    if forbidden:
-        candidates[0]["reason"] += f" 需要避开已记录的禁忌行为：{forbidden}。"
+    if boundaries:
+        candidates[0]["reason"] += f" 需要避开已记录的底线与禁忌：{boundaries}。"
 
     return {
         "notice": "这是基础规则版建议，不代表确定预测；复杂或冲突场景请人工确认。",

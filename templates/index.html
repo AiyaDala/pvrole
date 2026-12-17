@@ -28,12 +28,14 @@
       <form id="character-form">
         <div class="form-grid">
           <label>角色名称<input name="name" placeholder="例如：沈砚" required></label>
-          <label>角色身份<input name="identity" placeholder="例如：边境城的药师" required></label>
-          <label class="wide">角色目标<textarea name="goals" placeholder="角色最想达成什么？" required></textarea></label>
+          <label>角色身份<input name="identity" placeholder="例如：边境城的药师，29岁，女" required></label>
+          <label class="wide">主要目标<textarea name="goals" placeholder="选填。可写优先级，例如：救妹妹 > 守住药馆 > 自保"></textarea></label>
           <label class="wide">性格特征<textarea name="personality" placeholder="例如：谨慎、重承诺、厌恶欠人情" required></textarea></label>
-          <label>重要关系<textarea name="relationships" placeholder="例如：信任妹妹，戒备城主"></textarea></label>
-          <label>价值观<textarea name="values" placeholder="例如：先救人，再考虑利益"></textarea></label>
-          <label class="wide">禁忌行为<textarea name="forbiddenActions" placeholder="例如：不会主动伤害无辜者"></textarea></label>
+          <label class="wide">能力与资源 / 弱点<textarea name="capabilities" placeholder="选填但强烈建议：会什么、有什么资源、软肋。例如：医术精湛、识毒；随身短刀不擅搏斗；左腿旧伤"></textarea></label>
+          <label>重要关系<textarea name="relationships" placeholder="例如：妹妹(唯一亲人,拼命守护)；城主(戒备)"></textarea></label>
+          <label>价值观与底线（含禁忌）<textarea name="boundaries" placeholder="例如：先救人再谈利益；绝不主动伤害无辜"></textarea></label>
+          <label class="wide">背景与秘密<textarea name="background" placeholder="选填：关键经历、秘密、创伤。注意：此内容会发送给模型，请勿填写真实个人信息"></textarea></label>
+          <label class="wide">所属世界<select name="world_id"><option value="">不挂世界</option></select></label>
         </div>
         <button class="primary" type="submit">保存角色档案</button>
         <p id="character-message" class="message" aria-live="polite"></p>
@@ -52,6 +54,7 @@
       <form id="ai-task-form">
         <label>选择角色<select id="character-select" required><option value="">请先保存角色</option></select></label>
         <label>当前场景<textarea id="scene" placeholder="例如：夜里发现妹妹被城主带走，手上只有一把短刀。" required></textarea></label>
+        <label>次要目标（可选）<textarea id="secondary-goals" placeholder="本次任务的临时目标，例如：今晚先摸清城主来药馆的目的"></textarea></label>
         <label>候选选择（可选）<textarea id="choices" placeholder="例如：直接闯入、先寻找证据、向旧友求助"></textarea></label>
 
         <div id="demo-controls" class="demo-controls" hidden>
@@ -74,21 +77,71 @@
 
         <div class="button-row">
           <button class="primary" id="create-task-button" type="submit">生成 AI 行为建议</button>
-          <button id="rule-button" class="secondary" type="button">规则建议（非 AI）</button>
           <button id="rag-button" class="secondary" type="button">知识库增强回答</button>
         </div>
         <p class="hint">提交后立即返回任务号，页面按固定间隔查询状态。AI 不提供可核验进度时，只显示“处理中”和已等待时间，不显示百分比。</p>
       </form>
 
       <p id="input-message" class="message" aria-live="polite"></p>
-      <div id="rule-result" class="result empty" hidden></div>
       <div id="rag-result" class="result empty" hidden></div>
     </section>
 
     <section class="panel full">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">03 / TASKS</p>
+          <p class="eyebrow">03 / WORLD</p>
+          <h2>世界观 / 世界书</h2>
+        </div>
+        <span class="hint">一个世界对应多个条目；常驻 + 关键词触发</span>
+      </div>
+      <div class="world-grid">
+        <div class="world-col">
+          <form id="world-form" class="form-grid">
+            <label>世界名称<input name="name" placeholder="例如：边境城" required></label>
+            <label>世界简介<input name="description" placeholder="选填：一句话世界基调"></label>
+          </form>
+          <button class="primary" id="world-save" type="button">保存世界</button>
+          <p id="world-message" class="message" aria-live="polite"></p>
+          <hr class="world-hr">
+          <label>管理哪个世界<select id="world-select"><option value="">请先创建世界</option></select></label>
+          <div class="button-row">
+            <button id="world-refresh" class="secondary small" type="button">刷新条目</button>
+            <button id="world-delete" class="secondary small danger" type="button">删除该世界</button>
+          </div>
+          <div id="world-entry-list" class="world-entry-list">
+            <p class="empty-list">请选择一个世界查看条目。</p>
+          </div>
+        </div>
+        <div class="world-col">
+          <form id="world-entry-form">
+            <div class="form-grid">
+              <label>条目标题<input name="title" placeholder="一条一个事实，例如：宵禁" required></label>
+              <label>分类
+                <select name="category">
+                  <option>地理</option><option>势力</option><option>规则</option>
+                  <option>历史</option><option>物品</option><option>称谓</option><option>其他</option>
+                </select>
+              </label>
+              <label class="wide">关键词<textarea name="keywords" placeholder="触发词，逗号分隔，例如：宵禁,入夜,城门"></textarea></label>
+              <label class="wide">内容<textarea name="content" placeholder="例如：入夜关闭城门，私自上街按细作论处。" required></textarea></label>
+              <label class="inline"><input type="checkbox" name="always_on"> 常驻（无条件注入）</label>
+              <label>排序<input name="priority" type="number" value="0"></label>
+            </div>
+            <input type="hidden" name="entry_id" value="">
+            <div class="button-row">
+              <button class="primary small" type="submit">保存条目</button>
+              <button class="secondary small" id="world-entry-reset" type="button">清空 / 新建</button>
+            </div>
+            <p id="world-entry-message" class="message" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel full">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04 / TASKS</p>
           <h2>AI 任务与人工接力</h2>
         </div>
         <div class="heading-actions">
@@ -110,7 +163,7 @@
     <section class="panel full">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">04 / SAVED RESULTS</p>
+          <p class="eyebrow">05 / SAVED RESULTS</p>
           <h2>已保存的结果</h2>
         </div>
         <span class="hint">AI 原样 / AI 编辑 / 人工 / 规则 / 缓存</span>
@@ -123,7 +176,7 @@
     <section class="panel full">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">05 / CHARACTERS</p>
+          <p class="eyebrow">06 / CHARACTERS</p>
           <h2>已保存角色</h2>
         </div>
         <button id="refresh-button" class="secondary" type="button">刷新列表</button>

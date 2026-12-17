@@ -11,6 +11,9 @@
 const state = {
   meta: null,
   characters: [],
+  worlds: [],
+  worldEntries: [],
+  worldSelectedId: "",
   clientId: "",
   tasks: new Map(),
   order: [],
@@ -182,7 +185,7 @@ async function init() {
     state.meta = null;
   }
   applyMeta();
-  const loaded = await Promise.allSettled([loadCharacters(), loadTasks(), loadSavedResults()]);
+  const loaded = await Promise.allSettled([loadCharacters(), loadWorlds(), loadTasks(), loadSavedResults()]);
   if (loaded.some((item) => item.status === "rejected")) {
     showMessage("部分数据加载失败，请刷新页面或检查本地服务。", "error");
   }
@@ -211,10 +214,20 @@ function bindEvents() {
     $("#simulate-select").disabled = !event.target.checked;
     if (!event.target.checked) $("#simulate-select").value = "";
   });
-  $("#rule-button").addEventListener("click", runRulePreviewFromForm);
   $("#rag-button").addEventListener("click", runRagFromForm);
   $("#refresh-button").addEventListener("click", loadCharacters);
   $("#cleanup-button").addEventListener("click", cleanupData);
+
+  $("#world-save").addEventListener("click", saveWorld);
+  $("#world-select").addEventListener("change", (event) => loadWorldEntries(event.target.value));
+  $("#world-delete").addEventListener("click", deleteWorld);
+  $("#world-refresh").addEventListener("click", async () => {
+    await loadWorlds();
+    await loadWorldEntries($("#world-select").value);
+  });
+  $("#world-entry-form").addEventListener("submit", saveWorldEntry);
+  $("#world-entry-reset").addEventListener("click", resetWorldEntryForm);
+  $("#world-entry-list").addEventListener("click", handleWorldEntryClick);
 
   const taskList = $("#task-list");
   taskList.addEventListener("click", handleTaskClick);
@@ -242,6 +255,7 @@ function renderCharacters() {
   if (state.characters.some((item) => String(item.id) === current)) {
     select.value = current;
   }
+  renderCharacterWorldOptions();
 
   const list = $("#character-list");
   list.innerHTML = state.characters.length
@@ -249,10 +263,31 @@ function renderCharacters() {
       <article class="character-card">
         <h3>${escapeHtml(item.name)}</h3>
         <p><strong>身份：</strong>${escapeHtml(item.identity)}</p>
-        <p><strong>目标：</strong>${escapeHtml(item.goals)}</p>
+        <p><strong>主要目标：</strong>${escapeHtml(item.goals || "（未填）")}</p>
         <p><strong>性格：</strong>${escapeHtml(item.personality)}</p>
+        <p><strong>能力/弱点：</strong>${escapeHtml(item.capabilities_text || "（未填）")}</p>
+        <p><strong>关系：</strong>${escapeHtml(item.relationships || "（未填）")}</p>
+        <p><strong>价值观与底线：</strong>${escapeHtml(item.boundaries_text || "（未填）")}</p>
+        <p><strong>背景与秘密：</strong>${escapeHtml(item.background_text || "（未填）")}</p>
+        <p><strong>所属世界：</strong>${escapeHtml(worldNameById(item.world_id))}</p>
       </article>`).join("")
     : '<p class="empty-list">还没有保存角色档案。</p>';
+}
+
+function worldNameById(worldId) {
+  const found = state.worlds.find((world) => String(world.id) === String(worldId));
+  return found ? found.name : (worldId ? "（已删除的世界）" : "不挂世界");
+}
+
+function renderCharacterWorldOptions() {
+  const select = document.querySelector('select[name="world_id"]');
+  if (!select) return;
+  const current = select.value || "";
+  select.innerHTML = '<option value="">不挂世界</option>' +
+    state.worlds.map((world) => `<option value="${world.id}">${escapeHtml(world.name)}</option>`).join("");
+  if (state.worlds.some((world) => String(world.id) === current)) {
+    select.value = current;
+  }
 }
 
 async function saveCharacter(event) {
@@ -285,9 +320,13 @@ function characterRequestBody(character) {
     identity: character.identity,
     goals: character.goals,
     personality: character.personality,
+    capabilities: character.capabilities_text ?? character.capabilities ?? "",
     relationships: character.relationships,
+    boundaries: character.boundaries_text ?? character.boundaries ?? "",
+    background: character.background_text ?? character.background ?? "",
     values: character.values_text ?? character.values ?? "",
     forbiddenActions: character.forbidden_actions ?? character.forbiddenActions ?? character.forbidden ?? "",
+    world_id: character.world_id ?? "",
   };
 }
 
@@ -306,6 +345,7 @@ async function createTask({ forceNew = false, taskInput = null } = {}) {
         client_id: state.clientId,
         scene: taskInput.scene,
         choices: taskInput.choices,
+        secondary_goals: taskInput.secondary_goals || "",
         force_new: forceNew,
       };
       if (taskInput.character_id) {
@@ -330,6 +370,7 @@ async function createTask({ forceNew = false, taskInput = null } = {}) {
         client_id: state.clientId,
         character_id: selected.id,
         scene,
+        secondary_goals: $("#secondary-goals").value.trim(),
         choices: $("#choices").value.trim(),
         force_new: forceNew,
       };
@@ -368,6 +409,7 @@ function retryTask(task) {
     return;
   }
   $("#scene").value = input.scene || "";
+  $("#secondary-goals").value = input.secondary_goals || "";
   $("#choices").value = input.choices || "";
   if (input.character_id) $("#character-select").value = String(input.character_id);
   createTask({ forceNew: true, taskInput: input });
@@ -479,7 +521,9 @@ function renderTaskCard(task) {
     </header>
     <div class="task-input">
       <p><strong>${escapeHtml(task.input.character_name || "未命名角色")}</strong>
+        ${task.input.world_name ? `<span class="badge badge-muted">世界：${escapeHtml(task.input.world_name)}</span>` : ""}
         <span class="muted">· ${escapeHtml(truncate(task.input.scene, 120))}</span></p>
+      ${task.input.secondary_goals ? `<p class="muted small">次要目标：${escapeHtml(truncate(task.input.secondary_goals, 100))}</p>` : ""}
       ${task.input.choices ? `<p class="muted small">候选：${escapeHtml(truncate(task.input.choices, 100))}</p>` : ""}
     </div>
     ${renderTaskBody(task, draft, preview)}
@@ -549,7 +593,10 @@ function renderSuccess(task, preview) {
       ${renderActions(task)}
     </div>${renderPreview(task, preview)}`;
   }
+  const conflictCount = items.filter((item) => item.consistency === "conflict").length;
   return `<p class="ai-warning">AI 生成内容，仅为可能性推测，可能不准确。请核对来源并结合角色设定人工确认后再使用。</p>
+    ${conflictCount ? `<p class="warn">注意：${conflictCount} 条建议与世界设定冲突，请核对后再使用。</p>` : ""}
+    ${task.consistency_checked === false ? `<p class="hint">未执行世界观一致性检查：${escapeHtml(task.consistency_notice || "无世界观设定")}</p>` : ""}
     <div class="behavior-list">${items.map(renderItem).join("")}</div>
     ${renderSources(task)}
     ${renderActions(task)}
@@ -595,21 +642,46 @@ function renderFinished(task, preview) {
       <span class="origin">${escapeHtml(ORIGIN_LABELS[saved.origin] || saved.origin)}</span>
       <span class="hint">${escapeHtml(formatTime(saved.created_at))}</span>
     </div>
+    ${renderConsistencySummary(saved)}
     <div class="behavior-list">${(saved.items || []).map(renderItem).join("")}</div>
     ${saved.note ? `<p class="hint">保存说明：${escapeHtml(saved.note)}</p>` : ""}
     ${renderActions(task)}
     ${renderPreview(task, preview)}`;
 }
 
+function renderConsistencySummary(record) {
+  const items = record.items || [];
+  const conflictCount = items.filter((item) => item.consistency === "conflict").length;
+  const parts = [];
+  if (conflictCount) {
+    parts.push(`<p class="warn">注意：${conflictCount} 条建议与世界设定冲突，请核对。</p>`);
+  }
+  if (record.consistency_checked === false && record.consistency_notice) {
+    parts.push(`<p class="hint">未执行世界观一致性检查：${escapeHtml(record.consistency_notice)}</p>`);
+  }
+  return parts.join("");
+}
+
 function renderItem(item) {
   const confidence = ["高", "中", "低"].includes(item.confidence) ? item.confidence : "中";
   const sources = item.sources || [];
+  const consistency = item.consistency || "";
+  const conflicts = item.conflicts || [];
+  const consistencyBadge = consistency === "conflict"
+    ? '<span class="conf conf-low">⚠ 与世界设定冲突</span>'
+    : consistency === "ok"
+      ? '<span class="conf conf-high">符合世界设定</span>'
+      : consistency === "uncertain"
+        ? '<span class="conf conf-mid">世界设定待核</span>'
+        : "";
   return `<div class="behavior">
     <div class="behavior-head">
       <strong>${escapeHtml(item.behavior)}</strong>
       <span class="conf conf-${confidence === "高" ? "high" : confidence === "低" ? "low" : "mid"}">置信度：${confidence}</span>
     </div>
+    ${consistencyBadge ? `<div class="consistency-row">${consistencyBadge}</div>` : ""}
     <p>${escapeHtml(item.reason)}</p>
+    ${conflicts.length ? `<ul class="conflict-list">${conflicts.map((conflict) => `<li>⚠ [${escapeHtml(conflict.entry_id)}] ${escapeHtml(conflict.why)}${conflict.severity ? `（${escapeHtml(conflict.severity)}）` : ""}</li>`).join("")}</ul>` : ""}
     ${sources.length ? `<span class="source-refs">依据：${sources.map((source) => escapeHtml(source)).join("、")}</span>` : ""}
   </div>`;
 }
@@ -622,6 +694,7 @@ function renderSources(task) {
     <ul>${sources.map((source) => `
       <li>
         <span class="source-id">[${escapeHtml(source.source_id)}]</span>
+        ${source.source_type === "world" ? '<span class="badge badge-muted">世界观</span>' : ""}
         ${escapeHtml(source.source_file || "")} / ${escapeHtml(source.title || "")}
         <p>${escapeHtml(truncate(source.text, 220))}</p>
       </li>`).join("")}
@@ -724,7 +797,7 @@ function renderPreview(task, preview) {
 /* ------------------------------------------------------------------ 编辑 / 人工表单 */
 
 function emptyItem() {
-  return { behavior: "", reason: "", confidence: "中", sources: [] };
+  return { behavior: "", reason: "", confidence: "中", sources: [], consistency: "", conflicts: [] };
 }
 
 function openDraft(task, mode) {
@@ -734,6 +807,8 @@ function openDraft(task, mode) {
         reason: item.reason || "",
         confidence: item.confidence || "中",
         sources: [...(item.sources || [])],
+        consistency: item.consistency || "",
+        conflicts: Array.isArray(item.conflicts) ? item.conflicts.map((conflict) => ({ ...conflict })) : [],
       }))
     : [emptyItem()];
   if (!items.length) items.push(emptyItem());
@@ -838,12 +913,19 @@ function handleDraftChange(event) {
 async function saveDraft(task) {
   const draft = state.drafts.get(task.task_id);
   if (!draft) return;
-  const items = draft.items.map((item) => ({
-    behavior: String(item.behavior || "").trim(),
-    reason: String(item.reason || "").trim(),
-    confidence: item.confidence || "中",
-    sources: [...new Set(item.sources || [])],
-  }));
+  const items = draft.items.map((item) => {
+    const cleaned = {
+      behavior: String(item.behavior || "").trim(),
+      reason: String(item.reason || "").trim(),
+      confidence: item.confidence || "中",
+      sources: [...new Set(item.sources || [])],
+    };
+    if (item.consistency) {
+      cleaned.consistency = item.consistency;
+      cleaned.conflicts = item.conflicts || [];
+    }
+    return cleaned;
+  });
   if (!items.length || items.some((item) => !item.behavior || !item.reason)) {
     setTaskError(task.task_id, "每条结果都需要填写行为和理由。");
     return;
@@ -875,11 +957,14 @@ async function previewRule(task) {
       body: JSON.stringify({
         character: {
           ...character,
+          capabilities: character.capabilities || character.capabilities_text || "",
+          boundaries: character.boundaries || character.boundaries_text || "",
           values: character.values || "",
           forbiddenActions: character.forbidden || character.forbiddenActions || "",
         },
         scene: task.input.scene,
         choices: task.input.choices,
+        secondary_goals: task.input.secondary_goals || "",
       }),
     });
     state.previews.set(task.task_id, {
@@ -1099,6 +1184,7 @@ function renderSavedResults() {
     </header>
     <p><strong>${escapeHtml(saved.character_name || "未命名角色")}</strong>
       <span class="muted">· ${escapeHtml(truncate(saved.scene, 100))}</span></p>
+    ${renderConsistencySummary(saved)}
     <div class="behavior-list">${(saved.items || []).map(renderItem).join("")}</div>
     ${saved.note ? `<p class="hint">说明：${escapeHtml(saved.note)}</p>` : ""}
   </article>`).join("");
@@ -1135,35 +1221,185 @@ async function cleanupData() {
   }
 }
 
-/* ------------------------------------------------------------------ 规则 / RAG 辅助入口 */
+/* ------------------------------------------------------------------ 世界观 */
 
-async function runRulePreviewFromForm() {
-  const selected = selectedCharacter();
-  const result = $("#rule-result");
-  if (!selected) {
-    showMessage("请先选择角色。", "error");
-    return;
-  }
-  result.hidden = false;
-  result.className = "result";
-  result.textContent = "正在生成规则建议……";
+async function loadWorlds() {
   try {
-    const payload = await api("/api/predict", {
-      method: "POST",
-      body: JSON.stringify({
-        character: characterRequestBody(selected),
-        scene: $("#scene").value,
-        choices: $("#choices").value,
-      }),
-    });
-    result.innerHTML = `<div class="notice">${escapeHtml(payload.result.notice || "")}</div>
-      <p class="hint">规则建议（非 AI 基线），质量低于 AI 建议，仅作兜底参考。</p>
-      <div class="behavior-list">${payload.result.items.map(renderItem).join("")}</div>`;
+    const payload = await api("/api/worlds");
+    state.worlds = payload.items || [];
   } catch (error) {
-    result.className = "result error";
-    result.textContent = friendlyError(error);
+    state.worlds = [];
+  }
+  renderWorldOptions();
+  renderCharacters();
+}
+
+function renderWorldOptions() {
+  const select = $("#world-select");
+  if (select) {
+    const current = select.value || state.worldSelectedId || "";
+    select.innerHTML = state.worlds.length
+      ? '<option value="">请选择世界</option>' +
+        state.worlds.map((world) => `<option value="${world.id}">${escapeHtml(world.name)}（${world.entry_count || 0} 条）</option>`).join("")
+      : '<option value="">请先创建世界</option>';
+    if (state.worlds.some((world) => String(world.id) === current)) {
+      select.value = current;
+    }
+  }
+  renderCharacterWorldOptions();
+}
+
+async function saveWorld() {
+  const form = $("#world-form");
+  const message = $("#world-message");
+  const data = Object.fromEntries(new FormData(form).entries());
+  try {
+    const payload = await api("/api/worlds", { method: "POST", body: JSON.stringify(data) });
+    message.className = "message success";
+    message.textContent = `已保存世界“${payload.item.name}”。`;
+    form.reset();
+    await loadWorlds();
+    const select = $("#world-select");
+    select.value = String(payload.item.id);
+    state.worldSelectedId = String(payload.item.id);
+    await loadWorldEntries(payload.item.id);
+  } catch (error) {
+    message.className = "message error";
+    message.textContent = friendlyError(error);
   }
 }
+
+async function loadWorldEntries(worldId) {
+  state.worldSelectedId = String(worldId || "");
+  const container = $("#world-entry-list");
+  if (!worldId) {
+    state.worldEntries = [];
+    container.innerHTML = '<p class="empty-list">请选择一个世界查看条目。</p>';
+    return;
+  }
+  try {
+    const payload = await api(`/api/worlds/${encodeURIComponent(worldId)}/entries`);
+    state.worldEntries = payload.items || [];
+  } catch (error) {
+    state.worldEntries = [];
+  }
+  renderWorldEntries();
+}
+
+function renderWorldEntries() {
+  const container = $("#world-entry-list");
+  if (!state.worldEntries.length) {
+    container.innerHTML = '<p class="empty-list">这个世界还没有条目。</p>';
+    return;
+  }
+  container.innerHTML = state.worldEntries.map((entry) => `<article class="world-entry ${entry.always_on ? "is-always" : ""}">
+    <div class="world-entry-head">
+      <strong>${escapeHtml(entry.title)}</strong>
+      <span class="badge ${entry.always_on ? "badge-success" : "badge-muted"}">${entry.always_on ? "常驻" : escapeHtml(entry.category || "其他")}</span>
+    </div>
+    ${entry.keywords ? `<p class="muted small">关键词：${escapeHtml(entry.keywords)}</p>` : ""}
+    <p>${escapeHtml(entry.content)}</p>
+    <div class="button-row">
+      <button type="button" class="secondary small" data-world-action="edit" data-entry="${entry.id}">编辑</button>
+      <button type="button" class="secondary small danger" data-world-action="delete" data-entry="${entry.id}">删除</button>
+    </div>
+  </article>`).join("");
+}
+
+function resetWorldEntryForm() {
+  const form = $("#world-entry-form");
+  form.reset();
+  form.querySelector('[name="entry_id"]').value = "";
+  const message = $("#world-entry-message");
+  message.className = "message";
+  message.textContent = "";
+}
+
+async function saveWorldEntry(event) {
+  event.preventDefault();
+  const message = $("#world-entry-message");
+  const worldId = $("#world-select").value;
+  if (!worldId) {
+    message.className = "message error";
+    message.textContent = "请先创建并选择一个世界。";
+    return;
+  }
+  const form = event.target;
+  const raw = Object.fromEntries(new FormData(form).entries());
+  const entryId = raw.entry_id;
+  const body = {
+    title: raw.title,
+    keywords: raw.keywords,
+    category: raw.category,
+    content: raw.content,
+    always_on: raw.always_on ? 1 : 0,
+    priority: raw.priority,
+  };
+  const url = entryId
+    ? `/api/worlds/${encodeURIComponent(worldId)}/entries/${encodeURIComponent(entryId)}`
+    : `/api/worlds/${encodeURIComponent(worldId)}/entries`;
+  try {
+    await api(url, { method: "POST", body: JSON.stringify(body) });
+    message.className = "message success";
+    message.textContent = entryId ? "条目已更新。" : "条目已添加。";
+    resetWorldEntryForm();
+    await loadWorldEntries(worldId);
+    await loadWorlds();
+    $("#world-select").value = String(worldId);
+  } catch (error) {
+    message.className = "message error";
+    message.textContent = friendlyError(error);
+  }
+}
+
+function handleWorldEntryClick(event) {
+  const button = event.target.closest("[data-world-action]");
+  if (!button) return;
+  const worldId = $("#world-select").value;
+  const entryId = button.dataset.entry;
+  if (button.dataset.worldAction === "edit") {
+    const entry = state.worldEntries.find((item) => String(item.id) === String(entryId));
+    if (!entry) return;
+    const form = $("#world-entry-form");
+    form.querySelector('[name="entry_id"]').value = entry.id;
+    form.querySelector('[name="title"]').value = entry.title || "";
+    form.querySelector('[name="keywords"]').value = entry.keywords || "";
+    form.querySelector('[name="category"]').value = entry.category || "其他";
+    form.querySelector('[name="content"]').value = entry.content || "";
+    form.querySelector('[name="always_on"]').checked = !!entry.always_on;
+    form.querySelector('[name="priority"]').value = entry.priority || 0;
+  } else if (button.dataset.worldAction === "delete") {
+    if (!window.confirm("确定删除这个条目吗？")) return;
+    api(`/api/worlds/${encodeURIComponent(worldId)}/entries/${encodeURIComponent(entryId)}`, { method: "DELETE" })
+      .then(async () => {
+        await loadWorldEntries(worldId);
+        await loadWorlds();
+        $("#world-select").value = String(worldId);
+      })
+      .catch((error) => {
+        const message = $("#world-entry-message");
+        message.className = "message error";
+        message.textContent = friendlyError(error);
+      });
+  }
+}
+
+async function deleteWorld() {
+  const worldId = $("#world-select").value;
+  if (!worldId) return;
+  if (!window.confirm("删除世界会同时删除其所有条目，确定吗？")) return;
+  try {
+    await api(`/api/worlds/${encodeURIComponent(worldId)}`, { method: "DELETE" });
+    state.worldSelectedId = "";
+    await loadWorlds();
+    await loadWorldEntries("");
+    showMessage("世界已删除。", "info");
+  } catch (error) {
+    showMessage(friendlyError(error), "error");
+  }
+}
+
+/* ------------------------------------------------------------------ RAG 辅助入口 */
 
 async function runRagFromForm() {
   const selected = selectedCharacter();
@@ -1188,7 +1424,10 @@ async function runRagFromForm() {
     const citations = (payload.retrieved_chunks || []).map((item) =>
       `<li>[${escapeHtml(item.source_id)}] ${escapeHtml(item.source_file)}：${escapeHtml(truncate(item.text, 160))}</li>`
     ).join("");
-    result.innerHTML = `<div class="notice">${escapeHtml(payload.provider || "cloud")} · ${escapeHtml(String(payload.latency_ms || ""))} ms</div>
+    const warning = payload.error
+      ? `<div class="notice error">${escapeHtml(payload.error)}：${escapeHtml(payload.message || "")}</div>`
+      : "";
+    result.innerHTML = `${warning}<div class="notice">${escapeHtml(payload.provider || "cloud")} · ${escapeHtml(String(payload.latency_ms || ""))} ms · 引用校验：${payload.citation_check && payload.citation_check.ok ? "通过" : "需人工核对"}</div>
       <p>${escapeHtml(payload.answer || "")}</p>
       <strong>检索来源</strong><ul>${citations || "<li>无</li>"}</ul>`;
   } catch (error) {

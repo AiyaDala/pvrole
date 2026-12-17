@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS characters (
     relationships TEXT NOT NULL,
     values_text TEXT NOT NULL,
     forbidden_actions TEXT NOT NULL,
+    capabilities_text TEXT NOT NULL DEFAULT '',
+    boundaries_text TEXT NOT NULL DEFAULT '',
+    world_id INTEGER,
     created_at TEXT NOT NULL
 );
 
@@ -87,11 +90,34 @@ CREATE TABLE IF NOT EXISTS saved_results (
     note TEXT,
     character_name TEXT,
     scene TEXT,
+    consistency_checked INTEGER NOT NULL DEFAULT 0,
+    consistency_notice TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_saved_results_client ON saved_results(client_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_saved_results_task ON saved_results(task_id);
+
+CREATE TABLE IF NOT EXISTS worlds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS world_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    world_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    keywords TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '其他',
+    content TEXT NOT NULL,
+    always_on INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_world_entries_world ON world_entries(world_id);
 """
 
 ACTIVE_STATUSES = ("queued", "processing")
@@ -123,11 +149,50 @@ def _session(db_path: Path):
         connection.close()
 
 
+def _ensure_character_columns(connection: sqlite3.Connection):
+    """兼容旧库：为 characters 补充新增列，并把旧的 values/forbidden 合并进 boundaries。"""
+    existing = {row["name"] for row in connection.execute("PRAGMA table_info(characters)").fetchall()}
+    additions = {
+        "capabilities_text": "TEXT NOT NULL DEFAULT ''",
+        "boundaries_text": "TEXT NOT NULL DEFAULT ''",
+        "background_text": "TEXT NOT NULL DEFAULT ''",
+        "world_id": "INTEGER",
+    }
+    for column, decl in additions.items():
+        if column not in existing:
+            connection.execute(f"ALTER TABLE characters ADD COLUMN {column} {decl}")
+    connection.execute(
+        """
+        UPDATE characters
+        SET boundaries_text = TRIM(
+            COALESCE(values_text, '') ||
+            CASE WHEN COALESCE(forbidden_actions, '') <> '' THEN '；' || forbidden_actions ELSE '' END
+        )
+        WHERE COALESCE(boundaries_text, '') = ''
+          AND (COALESCE(values_text, '') <> '' OR COALESCE(forbidden_actions, '') <> '')
+        """
+    )
+
+
 def init_db(db_path: Path):
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with _session(db_path) as connection:
         connection.executescript(SCHEMA)
+        _ensure_character_columns(connection)
+        _ensure_saved_result_columns(connection)
+
+
+def _ensure_saved_result_columns(connection: sqlite3.Connection):
+    """兼容旧库：为 saved_results 补充一致性归档列。"""
+    existing = {row["name"] for row in connection.execute("PRAGMA table_info(saved_results)").fetchall()}
+    additions = {
+        "consistency_checked": "INTEGER NOT NULL DEFAULT 0",
+        "consistency_notice": "TEXT NOT NULL DEFAULT ''",
+    }
+    for column, decl in additions.items():
+        if column not in existing:
+            connection.execute(f"ALTER TABLE saved_results ADD COLUMN {column} {decl}")
 
 
 def _dump(value) -> str | None:
@@ -151,19 +216,32 @@ class CharacterRepository:
         init_db(self.db_path)
 
     def create(self, data):
+        values_raw = str(data.get("values", data.get("values_text", ""))).strip()
+        forbidden_raw = str(data.get("forbiddenActions", data.get("forbidden_actions", ""))).strip()
+        boundaries = str(data.get("boundaries", data.get("boundaries_text", ""))).strip()
+        if not boundaries:
+            boundaries = "；".join(part for part in (values_raw, forbidden_raw) if part)
+        world_id = data.get("world_id")
+        try:
+            world_id = int(world_id) if world_id not in (None, "", 0, "0") else None
+        except (TypeError, ValueError):
+            world_id = None
         fields = {
             "name": str(data.get("name", "")).strip(),
             "identity": str(data.get("identity", "")).strip(),
             "goals": str(data.get("goals", "")).strip(),
             "personality": str(data.get("personality", "")).strip(),
             "relationships": str(data.get("relationships", "")).strip(),
-            "values_text": str(data.get("values", data.get("values_text", ""))).strip(),
-            "forbidden_actions": str(data.get("forbiddenActions", data.get("forbidden_actions", ""))).strip(),
+            "capabilities_text": str(data.get("capabilities", data.get("capabilities_text", ""))).strip(),
+            "boundaries_text": boundaries,
+            "background_text": str(data.get("background", data.get("background_text", ""))).strip(),
+            "values_text": values_raw,
+            "forbidden_actions": forbidden_raw,
+            "world_id": world_id,
         }
         required = {
             "name": "角色名称",
             "identity": "角色身份",
-            "goals": "角色目标",
             "personality": "性格特征",
         }
         missing = [label for key, label in required.items() if not fields[key]]
@@ -176,8 +254,8 @@ class CharacterRepository:
                 """
                 INSERT INTO characters
                 (name, identity, goals, personality, relationships,
-                 values_text, forbidden_actions, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 values_text, forbidden_actions, capabilities_text, boundaries_text, background_text, world_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     fields["name"],
@@ -187,11 +265,16 @@ class CharacterRepository:
                     fields["relationships"],
                     fields["values_text"],
                     fields["forbidden_actions"],
+                    fields["capabilities_text"],
+                    fields["boundaries_text"],
+                    fields["background_text"],
+                    fields["world_id"],
                     created_at,
                 ),
             )
             character_id = cursor.lastrowid
-        return {"id": character_id, **fields, "created_at": created_at}
+            row = connection.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone()
+        return dict(row) if row else {"id": character_id, **fields, "created_at": created_at}
 
     def get(self, character_id: int):
         with _session(self.db_path) as connection:
@@ -201,6 +284,188 @@ class CharacterRepository:
     def list_all(self):
         with _session(self.db_path) as connection:
             rows = connection.execute("SELECT * FROM characters ORDER BY id DESC").fetchall()
+        return [dict(row) for row in rows]
+
+
+WORLD_ENTRY_CATEGORIES = ("地理", "势力", "规则", "历史", "物品", "称谓", "其他")
+
+
+class WorldRepository:
+    """世界观与条目：一个世界对应多个条目（一对多）。"""
+
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        init_db(self.db_path)
+
+    # ---------- 世界 ----------
+    def create(self, data):
+        name = str(data.get("name", "")).strip()
+        if not name or len(name) > 50:
+            raise ValueError("请填写世界名称（≤50字）")
+        description = str(data.get("description", "")).strip()[:500]
+        created_at = utc_now()
+        with _session(self.db_path) as connection:
+            cursor = connection.execute(
+                "INSERT INTO worlds (name, description, created_at) VALUES (?, ?, ?)",
+                (name, description, created_at),
+            )
+            world_id = cursor.lastrowid
+        return self.get(world_id)
+
+    def get(self, world_id):
+        with _session(self.db_path) as connection:
+            row = connection.execute("SELECT * FROM worlds WHERE id = ?", (int(world_id),)).fetchone()
+        return dict(row) if row else None
+
+    def list_all(self):
+        with _session(self.db_path) as connection:
+            rows = connection.execute("SELECT * FROM worlds ORDER BY id DESC").fetchall()
+            counts = {
+                row["world_id"]: row["n"]
+                for row in connection.execute(
+                    "SELECT world_id, COUNT(*) AS n FROM world_entries GROUP BY world_id"
+                ).fetchall()
+            }
+        items = []
+        for row in rows:
+            data = dict(row)
+            data["entry_count"] = int(counts.get(data["id"], 0))
+            items.append(data)
+        return items
+
+    def delete(self, world_id):
+        with _session(self.db_path) as connection:
+            connection.execute("DELETE FROM world_entries WHERE world_id = ?", (int(world_id),))
+            cursor = connection.execute("DELETE FROM worlds WHERE id = ?", (int(world_id),))
+            return cursor.rowcount == 1
+
+    # ---------- 条目 ----------
+    def _validate_entry(self, data, world_id, entry_id=None):
+        title = str(data.get("title", "")).strip()
+        content = str(data.get("content", "")).strip()
+        keywords = str(data.get("keywords", "")).strip()
+        category = str(data.get("category", "其他")).strip() or "其他"
+        always_on = 1 if data.get("always_on") in (1, "1", True, "true", "on", "是") else 0
+        try:
+            priority = int(data.get("priority", 0) or 0)
+        except (TypeError, ValueError):
+            priority = 0
+        if not title or len(title) > 40:
+            raise ValueError("请填写条目标题（≤40字）")
+        if not content or len(content) > 300:
+            raise ValueError("请填写条目内容（≤300字）")
+        if len(keywords) > 100:
+            raise ValueError("关键词最多 100 字")
+        if not always_on and not keywords:
+            raise ValueError("非常驻条目至少需要 1 个关键词")
+        if category not in WORLD_ENTRY_CATEGORIES:
+            category = "其他"
+        if always_on:
+            with _session(self.db_path) as connection:
+                rows = connection.execute(
+                    "SELECT id, content FROM world_entries WHERE world_id = ? AND always_on = 1",
+                    (int(world_id),),
+                ).fetchall()
+            others = [row for row in rows if entry_id is None or int(row["id"]) != int(entry_id)]
+            if len(others) + 1 > 5:
+                raise ValueError("常驻条目最多 5 条")
+            total = sum(len(row["content"] or "") for row in others) + len(content)
+            if total > 1500:
+                raise ValueError("常驻条目合计最多 1500 字")
+        return {
+            "title": title,
+            "keywords": keywords,
+            "category": category,
+            "content": content,
+            "always_on": always_on,
+            "priority": priority,
+        }
+
+    def create_entry(self, world_id, data):
+        if not self.get(world_id):
+            raise ValueError("世界不存在")
+        fields = self._validate_entry(data, world_id)
+        created_at = utc_now()
+        with _session(self.db_path) as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO world_entries
+                (world_id, title, keywords, category, content, always_on, priority, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(world_id),
+                    fields["title"],
+                    fields["keywords"],
+                    fields["category"],
+                    fields["content"],
+                    fields["always_on"],
+                    fields["priority"],
+                    created_at,
+                ),
+            )
+            entry_id = cursor.lastrowid
+        return self.get_entry(entry_id)
+
+    def update_entry(self, world_id, entry_id, data):
+        entry = self.get_entry(entry_id)
+        if not entry or int(entry["world_id"]) != int(world_id):
+            raise ValueError("条目不存在")
+        fields = self._validate_entry(data, world_id, entry_id=entry_id)
+        with _session(self.db_path) as connection:
+            connection.execute(
+                """
+                UPDATE world_entries
+                SET title = ?, keywords = ?, category = ?, content = ?, always_on = ?, priority = ?
+                WHERE id = ? AND world_id = ?
+                """,
+                (
+                    fields["title"],
+                    fields["keywords"],
+                    fields["category"],
+                    fields["content"],
+                    fields["always_on"],
+                    fields["priority"],
+                    int(entry_id),
+                    int(world_id),
+                ),
+            )
+        return self.get_entry(entry_id)
+
+    def get_entry(self, entry_id):
+        with _session(self.db_path) as connection:
+            row = connection.execute("SELECT * FROM world_entries WHERE id = ?", (int(entry_id),)).fetchone()
+        return dict(row) if row else None
+
+    def list_entries(self, world_id):
+        with _session(self.db_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM world_entries WHERE world_id = ?
+                ORDER BY always_on DESC, priority DESC, id ASC
+                """,
+                (int(world_id),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_entry(self, world_id, entry_id):
+        with _session(self.db_path) as connection:
+            cursor = connection.execute(
+                "DELETE FROM world_entries WHERE id = ? AND world_id = ?",
+                (int(entry_id), int(world_id)),
+            )
+            return cursor.rowcount == 1
+
+    def entries_for_world(self, world_id):
+        with _session(self.db_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT e.*, w.name AS world_name
+                FROM world_entries e JOIN worlds w ON w.id = e.world_id
+                WHERE e.world_id = ?
+                """,
+                (int(world_id),),
+            ).fetchall()
         return [dict(row) for row in rows]
 
 
@@ -226,6 +491,8 @@ def _task_from_row(row) -> dict:
 def _saved_from_row(row) -> dict:
     data = dict(row)
     data["items"] = _load(data.pop("items_json", None)) or []
+    data["consistency_checked"] = bool(data.get("consistency_checked"))
+    data["consistency_notice"] = data.get("consistency_notice") or ""
     return data
 
 
@@ -609,16 +876,29 @@ class TaskRepository:
     # ---------- 已保存结果 ----------
 
     def create_saved_result(self, *, task_id: str, client_id: str, origin: str, items: list,
-                            note: str, character_name: str, scene: str) -> dict:
+                            note: str, character_name: str, scene: str,
+                            consistency_checked: bool = False, consistency_notice: str = "") -> dict:
         now = utc_now()
         with _session(self.db_path) as connection:
             cursor = connection.execute(
                 """
                 INSERT INTO saved_results
-                (task_id, client_id, origin, items_json, note, character_name, scene, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (task_id, client_id, origin, items_json, note, character_name, scene,
+                 consistency_checked, consistency_notice, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (task_id, client_id, origin, _dump(items), note, character_name, scene, now),
+                (
+                    task_id,
+                    client_id,
+                    origin,
+                    _dump(items),
+                    note,
+                    character_name,
+                    scene,
+                    1 if consistency_checked else 0,
+                    (consistency_notice or "")[:500],
+                    now,
+                ),
             )
             result_id = cursor.lastrowid
         return self.get_saved_result(result_id)
