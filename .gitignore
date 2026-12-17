@@ -1,45 +1,22 @@
+# Python 缓存
 __pycache__/
 *.pyc
+
+# 运行时数据与日志
 data/*.db
 data/runs/
-evaluation/results_*.json
+
+# 本地临时 / 审计产物
+.audit_runtime/
+*_runtime/
+probe_*/
+rbp_*/
+*.bundle
+
+# 本地设计 / 评测草稿（不随仓库发布）
+docs/
+evaluation/
+
+# 报告与导出
 report_render/
 start_cloud.cmd
-
-# 实验报告生成脚本与课程指导书（仅交付学习通，不入源码仓库）
-build_report.py
-实验*.md
-实验*.docx
-实验*.pdf
-*.docx
-*.pdf
-
-# 运行时/评测临时产物（不入仓库）
-.lab4_runtime/
-.lab9_runtime/
-.lab10_runtime/
-.chrome-cdp/
-.chrome-tmp/
-evaluation/e2e_results.json
-evaluation/e2e_run.log
-evaluation/e2e_ui_final.png
-evaluation/lab9_judgments.json
-
-# 实验9运行时评测产物：Trace/日志/临时数据库不提交；三版本结果JSON与汇总(见 .lab9_runtime/*-results.json、lab9_summary.json、lab9_analysis.md)保留提交
-.lab9_runtime/traces/
-.lab9_runtime/stability/traces/
-.lab9_runtime/traces-test/
-.lab9_runtime/*.log
-.lab9_runtime/*.db
-.lab9_runtime/_*
-.lab9_render/
-# 实验9报告生成产物（md 为源；docx/pdf 由 report_render/build_lab9_word.py 生成/转换，仅交付学习通）
-实验9-Harness可靠性与迭代优化.docx
-实验9-Harness可靠性与迭代优化.pdf
-
-# 实验10：安全测试/回归的运行时产物（Trace/结果/临时知识库/e2e数据库）不提交；
-# 交付物是 md 源 + report_render/build_lab10_word.py 生成的 docx/pdf，仅交学习通。
-.lab10_runtime/
-rbp_*/
-实验10-AI软件安全风险分析与防护.docx
-实验10-AI软件安全风险分析与防护.pdf

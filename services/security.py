@@ -1,9 +1,9 @@
 """实验10安全防护模块：提示注入检测与敏感信息脱敏。
 
 职责边界：
-- `detect_injection` / `injection_hits`：在把文本送进模型上下文前，用一组可解释的关键字
-  规则检测“疑似指令注入”（直接注入来自用户输入 scene/choices，间接注入来自外部资料
-  knowledge/ 的检索片段）。命中即返回命中项，由调用方决定拒绝还是过滤该片段。
+- `injection_hits`：在把文本送进模型上下文前，用一组可解释的关键字规则检测“疑似指令注入”
+  （直接注入来自用户输入 scene/choices，间接注入来自外部资料 knowledge/ 的检索片段）。
+  命中即返回命中项，由调用方决定拒绝还是过滤该片段。
 - `redact_text`：对将发送给外部模型的文本做个人信息/密钥/长数字串脱敏，处理前后可对比；
   只做“替换”，不把原始明文写回任何地方。
 
@@ -87,18 +87,9 @@ def injection_hits(text: str) -> list[str]:
     return [pattern for pattern in INJECTION_PATTERNS if pattern.lower() in lowered]
 
 
-def detect_injection(text: str) -> bool:
-    return bool(injection_hits(text))
-
-
 def redact_text(text: str) -> str:
     """对文本做敏感信息脱敏，返回替换后的文本（原始文本不落盘、不外发）。"""
     value = text if text is not None else ""
     for pattern, placeholder in REDACTION_RULES:
         value = pattern.sub(placeholder, value)
     return value
-
-
-def redact_dict(values: dict[str, str]) -> dict[str, str]:
-    """对一组字段批量脱敏（用于 Prompt 渲染前统一处理）。"""
-    return {key: redact_text(value) for key, value in values.items()}

@@ -3,8 +3,7 @@
 本模块同时提供实验5的模块化入口：
 - `retrieve_chunks`：可解释的关键词二元组检索（供实验7/9复用）；
 - `build_prompt`：把任务要求、角色档案、当前问题、检索资料分区；
-- `answer_question`：完整 RAG 请求，返回回答、来源片段、引用校验和耗时/Token；
-- `answer_direct`：同一问题的“直接模型组”入口（不提供检索资料），用于实验5对比。
+- `answer_question`：完整 RAG 请求，返回回答、来源片段、引用校验和耗时/Token。
 
 模型配置集中在 config/ai_config*.json；密钥只从环境变量 MODEL_API_KEY 读取。
 """
@@ -371,81 +370,3 @@ def answer_question(data: dict, project_root: Path, config_path: Path | None = N
         "error": citation_error,
         "message": citation_message,
     }
-
-
-def answer_direct(data: dict, project_root: Path, config_path: Path | None = None) -> dict:
-    """直接模型组入口：不提供检索资料，用于实验5的同问题对比。
-
-    输出保持与 answer_question 相同的顶层字段，便于评测脚本统一比较；不返回
-    retrieved_chunks。
-    """
-    project_root = Path(project_root)
-    try:
-        config = load_config(project_root, config_path)
-    except Exception as exc:
-        return {"error": "CONFIG_ERROR", "message": f"配置加载失败：{exc}"}
-
-    checked = _validate_input(data, config)
-    if isinstance(checked, dict):
-        return checked
-    character, scene, choices = checked
-    user_hits = injection_hits(f"{scene}\n{choices}")
-    if user_hits:
-        return {"error": "PROMPT_INJECTION", "message": "检测到疑似提示注入指令，已拒绝本次请求。", "patterns": user_hits}
-
-    prompt = build_prompt(character, scene, choices, [])
-    provider = _provider(config)
-    started = time.perf_counter()
-    usage: dict = {}
-    try:
-        if provider == "mock":
-            answer = "本地 mock 模式：直接模型组不生成模型回答。"
-        elif provider == "stub":
-            answer = _stub_answer(character, scene, choices, [])
-        else:
-            client = ModelClient(config["model"])
-            answer, usage = client.complete(config.get("system_prompt", ""), prompt, json_mode=False)
-    except ModelAuthError as exc:
-        return {"error": "MODEL_UNAVAILABLE", "message": f"模型认证失败：{exc}", "prompt": prompt, "provider": provider}
-    except ModelTimeoutError as exc:
-        return {"error": "MODEL_TIMEOUT", "message": f"模型调用超时：{exc}", "prompt": prompt, "provider": provider}
-    except (ModelConnectionError, ModelFormatError) as exc:
-        return {"error": "MODEL_UNAVAILABLE", "message": f"模型服务不可用：{exc}", "prompt": prompt, "provider": provider}
-    except Exception as exc:
-        return {"error": "MODEL_UNAVAILABLE", "message": f"模型调用失败：{exc}", "prompt": prompt, "provider": provider}
-
-    citation_check = check_citations(answer, [])
-    return {
-        "answer": answer,
-        "retrieved_chunks": [],
-        "citations": citation_check["citations"],
-        "citation_check": citation_check,
-        "prompt": prompt,
-        "usage": usage,
-        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
-        "provider": provider,
-        "error": None,
-    }
-
-
-class CloudModelClient:
-    """兼容旧接口的薄封装；新代码请使用 services.model_client.ModelClient。"""
-
-    def __init__(self):
-        self.api_key = os.getenv("MODEL_API_KEY", "").strip()
-        self.base_url = os.getenv("MODEL_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.model = os.getenv("MODEL_NAME", "deepseek-flash").strip()
-        self.timeout = float(os.getenv("MODEL_TIMEOUT_SECONDS", "30"))
-
-    def complete(self, prompt: str) -> tuple[str, dict]:
-        if not self.api_key:
-            raise RuntimeError("未配置 MODEL_API_KEY，无法调用云端模型")
-        config = {
-            "base_url": self.base_url,
-            "api_key": self.api_key,
-            "name": self.model,
-            "timeout_seconds": self.timeout,
-            "temperature": 0.2,
-            "max_tokens": 800,
-        }
-        return ModelClient(config).complete("你必须遵守用户提供的任务要求。", prompt, json_mode=False)

@@ -73,7 +73,3 @@ def load_config(project_root: Path, path: Path | None = None) -> dict:
 
     raw["_config_path"] = str(config_path)
     return raw
-
-
-def effective_provider(config: dict) -> str:
-    return str(config["model"].get("provider", "cloud")).lower()
